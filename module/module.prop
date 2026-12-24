@@ -1,0 +1,6 @@
+id=LiteFont
+name=LiteFont
+version=v1.0.1
+versionCode=101
+author=LiteFont
+description=极致轻量化的 ColorOS / Android 换字体模块：完整保留主字体不裁剪、NoMount 原子替换、按需最小化修补本机 XML、内置极简 Zygisk 字体预热与 Material You WebUI。

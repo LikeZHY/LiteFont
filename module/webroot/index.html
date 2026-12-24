@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>LiteFont</title>
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 顶部栏 -->
+    <header class="top-bar">
+      <div class="top-bar-title">
+        <h1>LiteFont</h1>
+        <span class="version-pill" id="verPill">v1.0.0</span>
+      </div>
+      <button class="icon-btn" id="btnRefresh" aria-label="刷新状态" title="刷新状态">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+          <polyline points="21 3 21 9 15 9" />
+        </svg>
+      </button>
+    </header>
+
+    <!-- 页面 1: 字体配置 -->
+    <main class="page active" id="page-config">
+      <!-- 状态 Hero 卡片 -->
+      <section class="hero-card" id="heroCard">
+        <div class="hero-header">
+          <div class="hero-icon" id="heroIcon">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="4 7 4 4 20 4 20 7" />
+              <line x1="9" y1="20" x2="15" y2="20" />
+              <line x1="12" y1="4" x2="12" y2="20" />
+            </svg>
+          </div>
+          <div class="hero-text">
+            <div class="hero-status" id="heroStatus">正在检测环境…</div>
+            <div class="hero-sub" id="heroSub">读取模块与挂载状态</div>
+          </div>
+        </div>
+        <div class="chip-row" id="envChips">
+          <span class="status-chip" id="chipZygisk">Zygisk 检测中</span>
+          <span class="status-chip" id="chipMount">挂载检测中</span>
+          <span class="status-chip" id="chipXml">零 XML 覆写</span>
+        </div>
+      </section>
+
+      <!-- 核心字体槽位 -->
+      <section class="section">
+        <div class="section-label">字体槽位</div>
+        <div class="slot-list" id="slotList">
+          <!-- 主字体 -->
+          <div class="slot-card" data-slot="main">
+            <div class="slot-badge slot-badge-primary">主</div>
+            <div class="slot-info">
+              <div class="slot-title">主字体 <span class="req-tag">必选</span></div>
+              <div class="slot-meta" id="meta-main">未设置 · 完整映射简繁与默认英文（绝不裁剪）</div>
+            </div>
+            <div class="slot-actions">
+              <button class="icon-btn-sm hidden" data-clear="main" aria-label="清除主字体">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+              <button class="tonal-btn" data-pick="main">选择</button>
+            </div>
+          </div>
+
+          <!-- 独立英文 -->
+          <div class="slot-card" data-slot="en">
+            <div class="slot-badge">Aa</div>
+            <div class="slot-info">
+              <div class="slot-title">独立英文 &amp; 数字</div>
+              <div class="slot-meta" id="meta-en">留空 · 完整跟随主字体</div>
+            </div>
+            <div class="slot-actions">
+              <button class="icon-btn-sm hidden" data-clear="en" aria-label="清除英文字体">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+              <button class="tonal-btn" data-pick="en">选择</button>
+            </div>
+          </div>
+
+          <!-- 等宽字体 -->
+          <div class="slot-card" data-slot="mono">
+            <div class="slot-badge">{ }</div>
+            <div class="slot-info">
+              <div class="slot-title">等宽字体</div>
+              <div class="slot-meta" id="meta-mono">留空 · 使用系统原生 DroidSansMono</div>
+            </div>
+            <div class="slot-actions">
+              <button class="icon-btn-sm hidden" data-clear="mono" aria-label="清除等宽字体">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+              <button class="tonal-btn" data-pick="mono">选择</button>
+            </div>
+          </div>
+
+          <!-- Emoji -->
+          <div class="slot-card" data-slot="emoji">
+            <div class="slot-badge">☺</div>
+            <div class="slot-info">
+              <div class="slot-title">Emoji 表情</div>
+              <div class="slot-meta" id="meta-emoji">留空 · 使用系统原生 NotoColorEmoji</div>
+            </div>
+            <div class="slot-actions">
+              <button class="icon-btn-sm hidden" data-clear="emoji" aria-label="清除 Emoji">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+              <button class="tonal-btn" data-pick="emoji">选择</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 高级配置（折叠卡片） -->
+      <section class="section">
+        <div class="accordion-card" id="advCard">
+          <button class="accordion-header" id="advToggle" type="button" aria-expanded="false">
+            <div class="accordion-title-wrap">
+              <span class="accordion-title">高级配置 · 字重微调与 XML</span>
+              <span class="accordion-summary" id="advSummary">默认零 XML 覆写</span>
+            </div>
+            <svg class="chevron" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+
+          <div class="accordion-body hidden" id="advBody">
+            <!-- 开关：可变字重微调 -->
+            <div class="switch-row">
+              <div class="switch-text">
+                <div class="switch-title">开启可变字重微调</div>
+                <div class="switch-desc">关闭时不修改系统 XML；开启后按本机原生 XML 最小化修补 wght 轴</div>
+              </div>
+              <label class="m3-switch">
+                <input type="checkbox" id="swWght" />
+                <span class="m3-track"><span class="m3-thumb"></span></span>
+              </label>
+            </div>
+
+            <!-- 字重微调详情区 -->
+            <div class="wght-panel hidden" id="wghtPanel">
+              <div class="segmented-bar" id="wghtSeg">
+                <button type="button" class="seg-btn active" data-mode="2">整体偏移</button>
+                <button type="button" class="seg-btn" data-mode="1">区间映射</button>
+                <button type="button" class="seg-btn" data-mode="3">自定义 9 档</button>
+              </div>
+
+              <!-- 模式 2: 整体偏移 -->
+              <div class="wght-sub" id="wghtMode2">
+                <div class="slider-head">
+                  <span>粗细偏移值</span>
+                  <strong class="mono-val" id="valOffset">0（常规 400 → 400）</strong>
+                </div>
+                <input type="range" class="m3-slider" id="rngOffset" min="-200" max="200" step="10" value="0" />
+                <div class="slider-hints"><span>偏细 -200</span><span>默认 0</span><span>偏粗 +200</span></div>
+              </div>
+
+              <!-- 模式 1: 区间映射 -->
+              <div class="wght-sub hidden" id="wghtMode1">
+                <div class="slider-head">
+                  <span>最细字重 (100 →)</span>
+                  <strong class="mono-val" id="valMin">100</strong>
+                </div>
+                <input type="range" class="m3-slider" id="rngMin" min="50" max="500" step="10" value="100" />
+                <div class="slider-head" style="margin-top:12px;">
+                  <span>最粗字重 (900 →)</span>
+                  <strong class="mono-val" id="valMax">900</strong>
+                </div>
+                <input type="range" class="m3-slider" id="rngMax" min="500" max="1000" step="10" value="900" />
+                <div class="hint-note">若 400 位于区间内，将保持标准 400 不变并向两端平滑插值。</div>
+              </div>
+
+              <!-- 模式 3: 自定义 9 档 -->
+              <div class="wght-sub hidden" id="wghtMode3">
+                <div class="custom-grid" id="customGrid"></div>
+                <div class="custom-footer">
+                  <button type="button" class="text-btn" id="btnResetMap">恢复标准 100–900</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <!-- 开关：同步替换 OPSans-En -->
+            <div class="switch-row">
+              <div class="switch-text">
+                <div class="switch-title">同步替换一加英文 (OPSans-En)</div>
+                <div class="switch-desc">让系统内显式调用 op-sans-en 的界面也保持统一</div>
+              </div>
+              <label class="m3-switch">
+                <input type="checkbox" id="swOpsans" checked />
+                <span class="m3-track"><span class="m3-thumb"></span></span>
+              </label>
+            </div>
+
+            <!-- 开关：同步修补 font_fallback.xml -->
+            <div class="switch-row">
+              <div class="switch-text">
+                <div class="switch-title">修补本机 font_fallback.xml</div>
+                <div class="switch-desc">仅在部分 Android 17 应用汉字回退异常时开启，自动维护 system_font_fallback_file 标签</div>
+              </div>
+              <label class="m3-switch">
+                <input type="checkbox" id="swFallback" />
+                <span class="m3-track"><span class="m3-thumb"></span></span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 底部操作栏 -->
+      <div class="action-bar">
+        <button class="btn-tonal-lg" id="btnApply">仅应用配置</button>
+        <button class="btn-primary-lg" id="btnApplyReboot">应用并重启</button>
+      </div>
+    </main>
+
+    <!-- 页面 2: 实时字重与字号预览 -->
+    <main class="page" id="page-preview">
+      <section class="card preview-controls">
+        <div class="slider-head">
+          <span>预览字号</span>
+          <strong class="mono-val" id="valFontSize">18 px</strong>
+        </div>
+        <input type="range" class="m3-slider" id="rngFontSize" min="12" max="34" step="1" value="18" />
+
+        <div class="slider-head" style="margin-top:14px;">
+          <span>实时可变字重 (wght)</span>
+          <strong class="mono-val" id="valVarWght">400</strong>
+        </div>
+        <input type="range" class="m3-slider" id="rngVarWght" min="100" max="900" step="10" value="400" />
+
+        <div class="live-stage" id="liveStage">
+          春风拂槛露华浓 0123456789 LiteFont AaBbGg
+        </div>
+
+        <input type="text" class="m3-input" id="txtSample" value="春风拂槛露华浓 0123456789 LiteFont AaBbGg" placeholder="输入任意预览文本…" />
+        <div class="preset-chips">
+          <button type="button" class="mini-chip" data-sample="春风拂槛露华浓 0123456789 LiteFont AaBbGg">中英混排</button>
+          <button type="button" class="mini-chip" data-sample="繁體字形與日本語ひらがな・カタカナ・한국어 2026">繁日韩测试</button>
+          <button type="button" class="mini-chip" data-sample="￥1,280.50 | 14:30:00 | 98.6% —「轻盈如羽」">数字与标点</button>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-label">标准 9 档字重对照（当前系统生效字体）</div>
+        <div class="card weight-table" id="weightTable"></div>
+      </section>
+
+      <section class="section">
+        <div class="section-label">等宽与 Emoji</div>
+        <div class="card extra-preview">
+          <div class="mono-sample">const font = "LiteFont"; // 0O 1lI {} [] => !=</div>
+          <div class="emoji-sample">😀 😎 🚀 🎉 🔥 🌈 ⚡ 🫶 🐱 🍜</div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Material 3 底部导航栏 -->
+    <nav class="m3-navbar" aria-label="主导航">
+      <button class="nav-item active" data-tab="config" type="button">
+        <span class="nav-pill">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
+            <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
+            <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
+            <line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
+          </svg>
+        </span>
+        <span class="nav-label">配置</span>
+      </button>
+      <button class="nav-item" data-tab="preview" type="button">
+        <span class="nav-pill">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+        </span>
+        <span class="nav-label">预览</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- 底部抽屉：文件选择器 -->
+  <div class="sheet-backdrop hidden" id="pickerBackdrop">
+    <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h2 id="pickerTitle">选择字体文件</h2>
+        <button class="icon-btn-sm" id="btnClosePicker" aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="quick-paths">
+        <button type="button" class="mini-chip" data-dir="/sdcard/Download">Download</button>
+        <button type="button" class="mini-chip" data-dir="/sdcard/Fonts">Fonts</button>
+        <button type="button" class="mini-chip" data-dir="/sdcard">内部存储</button>
+      </div>
+      <div class="picker-bar">
+        <button type="button" class="icon-btn-sm" id="btnParentDir" aria-label="返回上级">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <div class="picker-path" id="pickerPath">/sdcard/Download</div>
+      </div>
+      <input type="search" class="m3-input picker-search" id="pickerSearch" placeholder="按文件名筛选 .ttf / .otf…" />
+      <div class="picker-list" id="pickerList"></div>
+    </div>
+  </div>
+
+  <!-- 底部抽屉：执行日志 -->
+  <div class="sheet-backdrop hidden" id="logBackdrop">
+    <div class="bottom-sheet log-sheet" role="dialog" aria-modal="true" aria-labelledby="logTitle">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h2 id="logTitle">应用执行日志</h2>
+        <button class="icon-btn-sm" id="btnCloseLog" aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <pre class="log-box" id="logBox"></pre>
+      <div class="log-actions">
+        <button type="button" class="btn-tonal-lg" id="btnLogDone">完成</button>
+        <button type="button" class="btn-primary-lg hidden" id="btnLogReboot">立即重启</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 轻提示 Toast -->
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+dist/
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+module/FONTS/*.ttf
+module/FONTS/*.otf
+module/FONTS/config.env
+module/FONTS/.last_applied
+module/backup/
+module/system/
