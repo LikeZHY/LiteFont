@@ -12,7 +12,7 @@
     <header class="top-bar">
       <div class="top-bar-title">
         <h1>LiteFont</h1>
-        <span class="version-pill" id="verPill">v1.0.0</span>
+        <span class="version-pill" id="verPill">v1.0.2</span>
       </div>
       <button class="icon-btn" id="btnRefresh" aria-label="刷新状态" title="刷新状态">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -293,15 +293,15 @@
         </button>
       </div>
       <div class="quick-paths">
+        <button type="button" class="mini-chip" data-dir="/sdcard">内部存储</button>
         <button type="button" class="mini-chip" data-dir="/sdcard/Download">Download</button>
         <button type="button" class="mini-chip" data-dir="/sdcard/Fonts">Fonts</button>
-        <button type="button" class="mini-chip" data-dir="/sdcard">内部存储</button>
       </div>
       <div class="picker-bar">
         <button type="button" class="icon-btn-sm" id="btnParentDir" aria-label="返回上级">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
         </button>
-        <div class="picker-path" id="pickerPath">/sdcard/Download</div>
+        <div class="picker-path" id="pickerPath">/sdcard</div>
       </div>
       <input type="search" class="m3-input picker-search" id="pickerSearch" placeholder="按文件名筛选 .ttf / .otf…" />
       <div class="picker-list" id="pickerList"></div>

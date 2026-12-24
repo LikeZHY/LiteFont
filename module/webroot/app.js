@@ -29,7 +29,7 @@
     dirty: false,
     slots: { main: null, en: null, mono: null, emoji: null },
     lastApplied: '',
-    version: 'v1.0.0',
+    version: 'v1.0.2',
     zygisk: { ok: false, text: '未检测到 Zygisk' },
     mount: { ok: false, text: '未知挂载' },
     config: {
@@ -43,7 +43,7 @@
     },
     picker: {
       slot: 'main',
-      dir: '/sdcard/Download',
+      dir: '/sdcard',
       entries: [],
     },
   };
@@ -79,7 +79,7 @@
       return Promise.resolve({
         errno: 0,
         stdout: [
-          'VERSION=v1.0.0',
+          'VERSION=v1.0.2',
           'ZYGISK=builtin',
           'SO_OK=1',
           'MOUNT=nomount',
