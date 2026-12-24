@@ -13,6 +13,23 @@
 
 ---
 
+## WebUI 预览
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center"><img src="./docs/assets/webui-config.webp" alt="LiteFont 配置页" width="260" /></td>
+      <td align="center"><img src="./docs/assets/webui-preview.webp" alt="LiteFont 实时预览页" width="260" /></td>
+    </tr>
+    <tr>
+      <td align="center"><b>配置页</b>（槽位管理 · 状态检测 · 字重微调）</td>
+      <td align="center"><b>预览页</b>（实时字号 · 可变字重 · 9 档对照）</td>
+    </tr>
+  </table>
+</div>
+
+---
+
 ## 为什么做 LiteFont？
 
 不少传统换字体模块体积动辄上百 MB（内嵌庞大补充字库、WASM 运行时与静态工具链），并且会用写死的旧版 `fonts.xml` 覆盖系统原生配置，或对未设置独立英文时的主字体强行做 CJK 裁剪，在 Android 16/17、ColorOS 17 或 NoMount 等新环境下容易引发部分应用字体回退错乱、缺字甚至崩溃。
