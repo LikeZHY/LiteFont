@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/KernelSU-Modules/tools/main/schemas/module.schema.json
+schemaVersion: 1
+id: LiteFont
+name: LiteFont
+summary: 极致轻量化的 ColorOS / Android 换字体模块 (~32 KB)：零裁剪主字体、默认零 XML 覆写、兼容 NoMount 与主流元模块、内置 Zygisk 字体预热与支持免重启预览的 Material You WebUI
+description: README.md
+license: MIT
+homepage: https://github.com/LikeZHY/LiteFont
+support: https://github.com/LikeZHY/LiteFont/issues
+tags:
+  - font
+  - coloros
+  - zygisk
+  - nomount
+  - webui
+  - customization
+icon: docs/assets/icon.png
+metamodule: false
+kind: module
+authors:
+  - name: LikeZHY
+    url: https://github.com/LikeZHY
+compatibility:
+  androidMinApi: 31
+  architectures:
+    - arm64-v8a
+release:
+  assetPattern: "LiteFont_*.zip"
