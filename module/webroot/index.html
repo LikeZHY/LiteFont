@@ -12,7 +12,7 @@
     <header class="top-bar">
       <div class="top-bar-title">
         <h1>LiteFont</h1>
-        <span class="version-pill" id="verPill">v1.0.2</span>
+        <span class="version-pill" id="verPill">v1.0.3</span>
       </div>
       <button class="icon-btn" id="btnRefresh" aria-label="刷新状态" title="刷新状态">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -110,6 +110,11 @@
             </div>
           </div>
         </div>
+        <!-- 超大主字体温和提示 -->
+        <div class="tip-banner hidden" id="largeFontTip">
+          <span class="tip-icon">ℹ</span>
+          <span class="tip-text" id="largeFontTipText"></span>
+        </div>
       </section>
 
       <!-- 高级配置（折叠卡片） -->
@@ -190,6 +195,18 @@
               </div>
               <label class="m3-switch">
                 <input type="checkbox" id="swOpsans" checked />
+                <span class="m3-track"><span class="m3-thumb"></span></span>
+              </label>
+            </div>
+
+            <!-- 开关：同步替换 Roboto-Regular.ttf -->
+            <div class="switch-row">
+              <div class="switch-text">
+                <div class="switch-title">同步替换 Roboto-Regular.ttf</div>
+                <div class="switch-desc">默认关闭以保留系统窄体与西文兜底；开启后可同步覆盖海外 App 与原生组件英文字体</div>
+              </div>
+              <label class="m3-switch">
+                <input type="checkbox" id="swRoboto" />
                 <span class="m3-track"><span class="m3-thumb"></span></span>
               </label>
             </div>

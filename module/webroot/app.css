@@ -334,6 +334,26 @@ html, body {
 
 .tonal-btn:active { transform: scale(0.95); opacity: 0.88; }
 
+/* 超大字体提示条 */
+.tip-banner {
+  margin-top: 10px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  background: var(--md-warn-bg);
+  color: var(--md-warn-fg);
+  font-size: 12.5px;
+  line-height: 1.5;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.tip-icon {
+  font-weight: 700;
+  flex-shrink: 0;
+  line-height: 1.4;
+}
+
 /* 折叠卡片 */
 .accordion-card, .card {
   background: var(--md-surface-low);

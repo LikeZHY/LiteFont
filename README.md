@@ -45,9 +45,10 @@
   - 每个槽位先生成独立新 inode，再通过硬链共享 + 原子 `mv` 替换，不原地截断已映射文件（避免 VFS 共享 page cache 触发 SIGBUS），8 个目标字体在磁盘上仅占 **1 份**空间；
   - 统一 `umask 022`、`0755/0644` 权限与精确 SELinux 上下文（`u:object_r:system_file:s0` / `u:object_r:system_font_fallback_file:s0`）；
   - 在 NoMount 环境下自动执行 `nm module unload/load` 热刷新 VFS 规则，无 `(deleted)` 失效引用残留。
-- **极简 Zygisk 字体预热（6.7 KB）**：
+- **极简 Zygisk 字体预热（~7 KB）**：
   - `arm64-v8a.so` 仅依赖 `[liblog.so]` 与 `[libc.so]`（无 `libc++_shared.so`），16 KB 页对齐；
-  - 在 `preAppSpecialize` 调用 `Typeface.nativeWarmUpCache` 预热已挂载字体后立即 `DLCLOSE` 卸载自身，零常驻内存与 Hook 开销，让开启卸载模块 / DenyList 的应用同样正常渲染。
+  - 在 `preAppSpecialize` 按 `preload.list` 精准预热实际被替换的字体路径（跳过未替换的原生等宽/Emoji/Roboto）后立即 `DLCLOSE` 卸载自身，零常驻内存与 Hook 开销，让开启卸载模块 / DenyList 的应用同样正常渲染。
+- **可选 `Roboto-Regular.ttf` 同步替换开关**：默认关闭以保留系统 `sans-serif-condensed` 窄体与西文兜底；如需覆盖海外 App / 原生组件英文，可在 WebUI 高级配置一键开启。
 - **Material You (M3) 双页原生 WebUI**：
   - 零前端框架、纯原生 HTML/CSS/JS，自动跟随系统浅/深色模式与状态栏/手势条安全区；
   - **配置页**：环境状态卡片（Zygisk / 挂载方案 / XML 模式）、4 个核心槽位 + 内置手机文件浏览器、折叠式字重微调、实时应用日志；

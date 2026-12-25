@@ -23,13 +23,15 @@ if (ndkHome) {
   const clang = path.join(
     ndkHome,
     'toolchains', 'llvm', 'prebuilt', hostTag, 'bin',
-    isWin ? 'aarch64-linux-android30-clang++.cmd' : 'aarch64-linux-android30-clang++',
+    isWin ? 'clang++.exe' : 'aarch64-linux-android30-clang++',
   );
   if (fs.existsSync(clang)) {
     const outSo = path.join(MODULE_DIR, 'zygisk', 'arm64-v8a.so');
     fs.mkdirSync(path.dirname(outSo), { recursive: true });
     console.log('[*] 编译 zygisk/arm64-v8a.so ...');
+    const targetArgs = isWin ? ['--target=aarch64-linux-android30'] : [];
     execFileSync(clang, [
+      ...targetArgs,
       '-shared', '-fPIC', '-Os', '-std=c++17',
       '-nostdlib++',
       '-fno-exceptions', '-fno-rtti', '-fno-threadsafe-statics',

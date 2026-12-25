@@ -8,7 +8,7 @@ OLD_MOD="/data/adb/modules/$MODID"
 
 ui_print ""
 ui_print "==============================="
-ui_print "        LiteFont v1.0.2        "
+ui_print "        LiteFont v1.0.3        "
 ui_print "  轻量化换字体 + Zygisk 预热   "
 ui_print "==============================="
 ui_print ""

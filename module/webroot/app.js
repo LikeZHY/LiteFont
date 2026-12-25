@@ -29,7 +29,7 @@
     dirty: false,
     slots: { main: null, en: null, mono: null, emoji: null },
     lastApplied: '',
-    version: 'v1.0.2',
+    version: 'v1.0.3',
     zygisk: { ok: false, text: '未检测到 Zygisk' },
     mount: { ok: false, text: '未知挂载' },
     config: {
@@ -40,6 +40,7 @@
       WGHT_MAP: { 100: 100, 200: 200, 300: 300, 400: 400, 500: 500, 600: 600, 700: 700, 800: 800, 900: 900 },
       PATCH_FALLBACK: 0,
       PATCH_OPSANS: 1,
+      PATCH_ROBOTO: 0,
     },
     picker: {
       slot: 'main',
@@ -79,11 +80,11 @@
       return Promise.resolve({
         errno: 0,
         stdout: [
-          'VERSION=v1.0.2',
+          'VERSION=v1.0.3',
           'ZYGISK=builtin',
           'SO_OK=1',
           'MOUNT=nomount',
-          'LAST_APPLIED=2026-12-22 14:20:00',
+          'LAST_APPLIED=2026-12-25 09:30:00',
           'SLOT_main=18423104',
           'SLOT_en=0',
           'SLOT_mono=0',
@@ -95,6 +96,7 @@
           'WGHT_OFFSET=0',
           'PATCH_FALLBACK=0',
           'PATCH_OPSANS=1',
+          'PATCH_ROBOTO=0',
           'CONFIG_END',
         ].join('\n'),
         stderr: '',
@@ -212,6 +214,7 @@ echo "CONFIG_END"
         else if (k === 'WGHT_MAP') state.config.WGHT_MAP = parseMap(v);
         else if (k === 'PATCH_FALLBACK') state.config.PATCH_FALLBACK = parseInt(v, 10) || 0;
         else if (k === 'PATCH_OPSANS') state.config.PATCH_OPSANS = v === '0' ? 0 : 1;
+        else if (k === 'PATCH_ROBOTO') state.config.PATCH_ROBOTO = parseInt(v, 10) === 1 ? 1 : 0;
       } else {
         if (k === 'VERSION') state.version = v || 'v1.0.0';
         else if (k === 'ZYGISK') zygiskType = v;
@@ -259,6 +262,7 @@ echo "CONFIG_END"
       `WGHT_MAP=${serializeMap(c.WGHT_MAP)}`,
       `PATCH_FALLBACK=${c.PATCH_FALLBACK}`,
       `PATCH_OPSANS=${c.PATCH_OPSANS}`,
+      `PATCH_ROBOTO=${c.PATCH_ROBOTO}`,
     ].join('\n');
 
     const tmp = `${FONTS_DIR}/.config.env.tmp.$$`;
@@ -304,18 +308,36 @@ echo "CONFIG_END"
     chipM.className = 'status-chip ok';
 
     const c = state.config;
+    const isIdentityWght =
+      c.WGHT_MODE === 0 ||
+      (c.WGHT_MODE === 1 && c.WGHT_MIN === 100 && c.WGHT_MAX === 900) ||
+      (c.WGHT_MODE === 2 && c.WGHT_OFFSET === 0) ||
+      (c.WGHT_MODE === 3 && WEIGHTS.every(([w]) => (c.WGHT_MAP[w] ?? w) === w));
+
     const chipX = $('chipXml');
-    if (c.WGHT_MODE === 0 && c.PATCH_FALLBACK === 0) {
+    if (isIdentityWght && c.PATCH_FALLBACK === 0) {
       chipX.textContent = '零 XML 覆写';
       chipX.className = 'status-chip ok';
     } else {
       const parts = [];
-      if (c.WGHT_MODE === 1) parts.push(`区间 ${c.WGHT_MIN}-${c.WGHT_MAX}`);
-      else if (c.WGHT_MODE === 2) parts.push(`字重 ${c.WGHT_OFFSET >= 0 ? '+' : ''}${c.WGHT_OFFSET}`);
-      else if (c.WGHT_MODE === 3) parts.push('自定义 9 档');
+      if (!isIdentityWght) {
+        if (c.WGHT_MODE === 1) parts.push(`区间 ${c.WGHT_MIN}-${c.WGHT_MAX}`);
+        else if (c.WGHT_MODE === 2) parts.push(`字重 ${c.WGHT_OFFSET >= 0 ? '+' : ''}${c.WGHT_OFFSET}`);
+        else if (c.WGHT_MODE === 3) parts.push('自定义 9 档');
+      }
       if (c.PATCH_FALLBACK === 1) parts.push('Fallback');
       chipX.textContent = `原生修补：${parts.join(' · ')}`;
       chipX.className = 'status-chip';
+    }
+
+    // 超大主字体温和提示 (> 35 MB 且未配置独立英文)
+    const tipEl = $('largeFontTip');
+    const mainSz = state.slots.main ? state.slots.main.size : 0;
+    if (mainSz > 35 * 1024 * 1024 && !state.slots.en) {
+      $('largeFontTipText').textContent = `当前主字体较大（${fmtSize(mainSz)}），未配独立英文时将同时覆盖默认西文槽位；若个别 App（如 Gemini）出现掉帧或内存偏高，可按需搭配轻量 en.ttf。`;
+      tipEl.classList.remove('hidden');
+    } else {
+      tipEl.classList.add('hidden');
     }
 
     // 槽位卡片
@@ -340,6 +362,7 @@ echo "CONFIG_END"
     $('swWght').checked = wghtOn;
     $('wghtPanel').classList.toggle('hidden', !wghtOn);
     $('swOpsans').checked = c.PATCH_OPSANS === 1;
+    $('swRoboto').checked = c.PATCH_ROBOTO === 1;
     $('swFallback').checked = c.PATCH_FALLBACK === 1;
 
     const activeMode = wghtOn ? c.WGHT_MODE : 2;
@@ -366,10 +389,11 @@ echo "CONFIG_END"
 
     // 折叠区摘要
     const sum = [];
-    if (c.WGHT_MODE === 0) sum.push('零 XML 覆写');
+    if (isIdentityWght) sum.push('零 XML 覆写');
     else if (c.WGHT_MODE === 2) sum.push(`整体偏移 ${c.WGHT_OFFSET >= 0 ? '+' : ''}${c.WGHT_OFFSET}`);
     else if (c.WGHT_MODE === 1) sum.push(`区间 ${c.WGHT_MIN}–${c.WGHT_MAX}`);
     else sum.push('自定义 9 档');
+    if (c.PATCH_ROBOTO === 1) sum.push('含 Roboto');
     if (c.PATCH_FALLBACK === 1) sum.push('修补 Fallback');
     $('advSummary').textContent = sum.join(' · ');
 
@@ -661,6 +685,12 @@ done
 
     $('swOpsans').addEventListener('change', (e) => {
       state.config.PATCH_OPSANS = e.target.checked ? 1 : 0;
+      state.dirty = true;
+      renderAll();
+    });
+
+    $('swRoboto').addEventListener('change', (e) => {
+      state.config.PATCH_ROBOTO = e.target.checked ? 1 : 0;
       state.dirty = true;
       renderAll();
     });

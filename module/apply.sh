@@ -29,6 +29,7 @@ WGHT_OFFSET=0
 WGHT_MAP="100:100,200:200,300:300,400:400,500:500,600:600,700:700,800:800,900:900"
 PATCH_FALLBACK=0
 PATCH_OPSANS=1
+PATCH_ROBOTO=0
 
 # 临时文件清理
 TMP_CLEANUP=""
@@ -58,7 +59,7 @@ load_config() {
                 k="$(printf '%s' "${line%%=*}" | tr -d ' \t')"
                 v="$(printf '%s' "${line#*=}" | tr -d ' \t')"
                 case "$k" in
-                    WGHT_MODE|WGHT_MIN|WGHT_MAX|PATCH_FALLBACK|PATCH_OPSANS)
+                    WGHT_MODE|WGHT_MIN|WGHT_MAX|PATCH_FALLBACK|PATCH_OPSANS|PATCH_ROBOTO)
                         case "$v" in ''|*[!0-9]*) continue ;; esac
                         eval "$k=\"\$v\""
                         ;;
@@ -188,9 +189,13 @@ clear_module_xmls() {
 
 # 按配置执行本机原生 XML 最小化修补
 apply_xml_patches() {
-    # 整体偏移为 0 时等同于未开启字重微调，保持零 XML 覆写
+    # 恒等映射时等同于未开启字重微调，自动保持零 XML 覆写
     local eff_wght_mode="$WGHT_MODE"
-    if [ "$eff_wght_mode" -eq 2 ] && [ "$WGHT_OFFSET" -eq 0 ]; then
+    if [ "$eff_wght_mode" -eq 1 ] && [ "$WGHT_MIN" -eq 100 ] && [ "$WGHT_MAX" -eq 900 ]; then
+        eff_wght_mode=0
+    elif [ "$eff_wght_mode" -eq 2 ] && [ "$WGHT_OFFSET" -eq 0 ]; then
+        eff_wght_mode=0
+    elif [ "$eff_wght_mode" -eq 3 ] && [ "$WGHT_MAP" = "100:100,200:200,300:300,400:400,500:500,600:600,700:700,800:800,900:900" ]; then
         eff_wght_mode=0
     fi
 
@@ -313,12 +318,16 @@ EMOJI_FONT="$FONTS_DIR/emoji.ttf"
 
 if [ ! -f "$MAIN_FONT" ]; then
     echo "[!] 未找到主字体 FONTS/main.ttf，清理系统字体覆写并保持系统默认字体"
-    rm -f "$SYS_FONT_DIR"/SysSans-*.ttf \
-          "$SYS_FONT_DIR"/SysFont-*.ttf \
-          "$SYS_FONT_DIR"/OPSans-En-Regular.ttf \
-          "$SYS_FONT_DIR"/DroidSansMono.ttf \
-          "$SYS_FONT_DIR"/NotoColorEmoji.ttf 2>/dev/null || true
+    for f in \
+        SysSans-Hans-Regular.ttf SysFont-Hans-Regular.ttf \
+        SysSans-Hant-Regular.ttf SysFont-Hant-Regular.ttf \
+        SysSans-En-Regular.ttf SysFont-Regular.ttf SysFont-Static-Regular.ttf \
+        OPSans-En-Regular.ttf Roboto-Regular.ttf \
+        DroidSansMono.ttf NotoColorEmoji.ttf; do
+        safe_remove_overlay "$SYS_FONT_DIR/$f" "/system/fonts/$f"
+    done
     clear_module_xmls
+    rm -f "$MODDIR/preload.list" 2>/dev/null || true
     echo "[*] 已恢复为系统默认字体状态 (重启后生效)"
     exit 0
 fi
@@ -330,6 +339,11 @@ if [ "$PATCH_OPSANS" -eq 1 ]; then
     EN_TARGETS="$EN_TARGETS OPSans-En-Regular.ttf"
 else
     safe_remove_overlay "$SYS_FONT_DIR/OPSans-En-Regular.ttf" "/system/fonts/OPSans-En-Regular.ttf"
+fi
+if [ "$PATCH_ROBOTO" -eq 1 ]; then
+    EN_TARGETS="$EN_TARGETS Roboto-Regular.ttf"
+else
+    safe_remove_overlay "$SYS_FONT_DIR/Roboto-Regular.ttf" "/system/fonts/Roboto-Regular.ttf"
 fi
 
 if [ -f "$EN_FONT" ]; then
@@ -374,7 +388,23 @@ fi
 # 4. 按需最小化修补本机原生 XML
 apply_xml_patches || exit 1
 
-# 5. 修复所有模块内目录权限 (防止 WebUI umask 077 留下 0700 目录) 与 SELinux 上下文
+# 5. 生成精准 Zygisk 预热清单 (仅包含本模块实际替换的字体路径，跳过未替换的原生 Mono/Emoji/Roboto)
+PRELOAD_TMP="$MODDIR/.preload.list.tmp.$$"
+register_tmp "$PRELOAD_TMP"
+: >"$PRELOAD_TMP"
+for f in \
+    SysSans-Hans-Regular.ttf SysFont-Hans-Regular.ttf \
+    SysSans-Hant-Regular.ttf SysFont-Hant-Regular.ttf \
+    SysSans-En-Regular.ttf SysFont-Regular.ttf SysFont-Static-Regular.ttf \
+    OPSans-En-Regular.ttf Roboto-Regular.ttf \
+    DroidSansMono.ttf NotoColorEmoji.ttf; do
+    if [ -f "$SYS_FONT_DIR/$f" ]; then
+        printf '/system/fonts/%s\n' "$f" >>"$PRELOAD_TMP"
+    fi
+done
+atomic_write_file "$PRELOAD_TMP" "$MODDIR/preload.list" "u:object_r:system_file:s0" || true
+
+# 6. 修复所有模块内目录权限 (防止 WebUI umask 077 留下 0700 目录) 与 SELinux 上下文
 for d in "$MODDIR/system" "$SYS_FONT_DIR" "$SYS_ETC_DIR" "$MODDIR/system/system_ext" "$SYSEXT_ETC_DIR"; do
     if [ -d "$d" ]; then
         chmod 0755 "$d" 2>/dev/null || true
@@ -384,7 +414,7 @@ for d in "$MODDIR/system" "$SYS_FONT_DIR" "$SYS_ETC_DIR" "$MODDIR/system/system_
     fi
 done
 
-# 6. 若当前在已安装模块目录且 NoMount 处于活跃状态，自动刷新本模块 VFS 规则 (消除旧 inode 的 (deleted) 引用)
+# 7. 若当前在已安装模块目录且 NoMount 处于活跃状态，自动刷新本模块 VFS 规则 (消除旧 inode 的 (deleted) 引用)
 if [ "$MODDIR" = "/data/adb/modules/LiteFont" ] && [ -x "$NM_BIN" ]; then
     if "$NM_BIN" version >/dev/null 2>&1; then
         "$NM_BIN" module unload "$MODDIR" >/dev/null 2>&1 || true
@@ -394,7 +424,7 @@ if [ "$MODDIR" = "/data/adb/modules/LiteFont" ] && [ -x "$NM_BIN" ]; then
     fi
 fi
 
-# 7. 记录上次应用时间戳
+# 8. 记录上次应用时间戳
 date '+%Y-%m-%d %H:%M:%S' >"$FONTS_DIR/.last_applied" 2>/dev/null || true
 chmod 0644 "$FONTS_DIR/.last_applied" 2>/dev/null || true
 echo "=== LiteFont 应用完成，重启手机后完全生效 ==="
