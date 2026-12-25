@@ -30,7 +30,7 @@
     activeTab: 'config',
     slots: { main: null, en: null, mono: null, emoji: null },
     lastApplied: '',
-    version: 'v1.0.4',
+    version: 'v1.0.5',
     zygisk: { ok: false, text: '未检测到 Zygisk' },
     mount: { ok: false, text: '未知挂载' },
     config: {
@@ -97,7 +97,7 @@
       return Promise.resolve({
         errno: 0,
         stdout: [
-          'VERSION=v1.0.4',
+          'VERSION=v1.0.5',
           'ZYGISK=builtin',
           'SO_OK=1',
           'MOUNT=nomount',
