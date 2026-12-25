@@ -12,7 +12,7 @@
     <header class="top-bar">
       <div class="top-bar-title">
         <h1>LiteFont</h1>
-        <span class="version-pill" id="verPill">v1.0.3</span>
+        <span class="version-pill" id="verPill">v1.0.4</span>
       </div>
       <button class="icon-btn" id="btnRefresh" aria-label="刷新状态" title="刷新状态">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -235,6 +235,15 @@
 
     <!-- 页面 2: 实时字重与字号预览 -->
     <main class="page" id="page-preview">
+      <!-- 预览来源切换卡片 -->
+      <section class="card preview-source-card">
+        <div class="segmented-bar segmented-2" id="previewSourceSeg">
+          <button type="button" class="seg-btn active" data-src="selected">已选新字体</button>
+          <button type="button" class="seg-btn" data-src="system">当前系统字体</button>
+        </div>
+        <div class="preview-status" id="previewStatus">切换到此页时自动加载已选新字体（未重启可预览）</div>
+      </section>
+
       <section class="card preview-controls">
         <div class="slider-head">
           <span>预览字号</span>
@@ -261,15 +270,15 @@
       </section>
 
       <section class="section">
-        <div class="section-label">标准 9 档字重对照（当前系统生效字体）</div>
+        <div class="section-label" id="weightTableTitle">标准 9 档字重对照</div>
         <div class="card weight-table" id="weightTable"></div>
       </section>
 
       <section class="section">
         <div class="section-label">等宽与 Emoji</div>
         <div class="card extra-preview">
-          <div class="mono-sample">const font = "LiteFont"; // 0O 1lI {} [] => !=</div>
-          <div class="emoji-sample">😀 😎 🚀 🎉 🔥 🌈 ⚡ 🫶 🐱 🍜</div>
+          <div class="mono-sample" id="monoSample">const font = "LiteFont"; // 0O 1lI {} [] => !=</div>
+          <div class="emoji-sample" id="emojiSample">😀 😎 🚀 🎉 🔥 🌈 ⚡ 🫶 🐱 🍜</div>
         </div>
       </section>
     </main>

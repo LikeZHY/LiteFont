@@ -27,9 +27,10 @@
   const state = {
     isMock: typeof window.ksu === 'undefined',
     dirty: false,
+    activeTab: 'config',
     slots: { main: null, en: null, mono: null, emoji: null },
     lastApplied: '',
-    version: 'v1.0.3',
+    version: 'v1.0.4',
     zygisk: { ok: false, text: '未检测到 Zygisk' },
     mount: { ok: false, text: '未知挂载' },
     config: {
@@ -42,12 +43,28 @@
       PATCH_OPSANS: 1,
       PATCH_ROBOTO: 0,
     },
+    preview: {
+      source: 'selected', // 'selected' | 'system'
+      loadedSig: '',
+      loading: false,
+      error: '',
+      loadedSlots: { main: false, en: false, mono: false, emoji: false },
+      rev: 0,
+    },
     picker: {
       slot: 'main',
       dir: '/sdcard',
       entries: [],
     },
   };
+
+  const PREVIEW_FAMILIES = {
+    main: 'LFPreviewMain',
+    en: 'LFPreviewEn',
+    mono: 'LFPreviewMono',
+    emoji: 'LFPreviewEmoji',
+  };
+  const registeredPreviewFaces = [];
 
   // ---------- KernelSU exec 封装 ----------
   let cbSeq = 0;
@@ -80,15 +97,15 @@
       return Promise.resolve({
         errno: 0,
         stdout: [
-          'VERSION=v1.0.3',
+          'VERSION=v1.0.4',
           'ZYGISK=builtin',
           'SO_OK=1',
           'MOUNT=nomount',
-          'LAST_APPLIED=2026-12-25 09:30:00',
-          'SLOT_main=18423104',
-          'SLOT_en=0',
-          'SLOT_mono=0',
-          'SLOT_emoji=0',
+          'LAST_APPLIED=2026-12-25 10:40:00',
+          'SLOT_main=18423104:1798160000',
+          'SLOT_en=0:0',
+          'SLOT_mono=0:0',
+          'SLOT_emoji=0:0',
           'CONFIG_BEGIN',
           'WGHT_MODE=0',
           'WGHT_MIN=100',
@@ -177,13 +194,28 @@ fi
 echo "MOUNT=$M"
 LAST=$(cat ${shellQuote(FONTS_DIR + '/.last_applied')} 2>/dev/null)
 echo "LAST_APPLIED=$LAST"
+PDIR=${shellQuote(MODDIR + '/webroot/_preview')}
+mkdir -p "$PDIR" 2>/dev/null && chmod 0755 "$PDIR" 2>/dev/null
 for s in main en mono emoji; do
   f=${shellQuote(FONTS_DIR)}/"$s.ttf"
+  pf="$PDIR/$s.ttf"
   if [ -f "$f" ]; then
     sz=$(stat -c '%s' "$f" 2>/dev/null || wc -c < "$f" 2>/dev/null)
-    echo "SLOT_$s=\${sz:-1}"
+    mt=$(stat -c '%Y' "$f" 2>/dev/null || echo 1)
+    ino_s=$(stat -c '%i' "$f" 2>/dev/null || echo '')
+    ino_p=$(stat -c '%i' "$pf" 2>/dev/null || echo '')
+    if [ -z "$ino_s" ] || [ "$ino_s" != "$ino_p" ]; then
+      tmp="$PDIR/.$s.sync.$$"
+      rm -f "$tmp"
+      if ln "$f" "$tmp" 2>/dev/null || cp -f "$f" "$tmp" 2>/dev/null; then
+        chmod 0644 "$tmp" 2>/dev/null
+        mv -f "$tmp" "$pf" 2>/dev/null || rm -f "$tmp"
+      fi
+    fi
+    echo "SLOT_$s=\${sz:-1}:\${mt:-1}"
   else
-    echo "SLOT_$s=0"
+    rm -f "$pf" 2>/dev/null
+    echo "SLOT_$s=0:0"
   fi
 done
 echo "CONFIG_BEGIN"
@@ -223,8 +255,10 @@ echo "CONFIG_END"
         else if (k === 'LAST_APPLIED') state.lastApplied = v;
         else if (k.startsWith('SLOT_')) {
           const slot = k.slice(5);
-          const sz = parseInt(v, 10) || 0;
-          state.slots[slot] = sz > 0 ? { size: sz } : null;
+          const [szStr, mtStr] = v.split(':');
+          const sz = parseInt(szStr, 10) || 0;
+          const mtime = parseInt(mtStr, 10) || 0;
+          state.slots[slot] = sz > 0 ? { size: sz, mtime } : null;
         }
       }
     }
@@ -249,6 +283,9 @@ echo "CONFIG_END"
       : { ok: true, text: `挂载：${mountType}` };
 
     renderAll();
+    if (state.activeTab === 'preview' && state.preview.source === 'selected') {
+      ensurePreviewFontsLoaded();
+    }
   }
 
   // ---------- 保存 config.env ----------
@@ -400,6 +437,7 @@ echo "CONFIG_END"
     if (state.isMock) {
       $('heroSub').textContent += '（桌面预览模式）';
     }
+    updatePreview();
   }
 
   // ---------- 文件浏览器 ----------
@@ -494,27 +532,34 @@ done
     showToast(`正在导入 ${SLOT_META[slot].label}…`);
     const dest = `${FONTS_DIR}/${slot}.ttf`;
     const tmp = `${FONTS_DIR}/.${slot}.import.$$`;
-    const cmd = `mkdir -p ${shellQuote(FONTS_DIR)} && cp -f ${shellQuote(srcPath)} ${shellQuote(tmp)} && chmod 0644 ${shellQuote(tmp)} && mv -f ${shellQuote(tmp)} ${shellQuote(dest)}`;
+    const pdir = `${MODDIR}/webroot/_preview`;
+    const pdest = `${pdir}/${slot}.ttf`;
+    const ptmp = `${pdir}/.${slot}.tmp.$$`;
+    const cmd = `mkdir -p ${shellQuote(FONTS_DIR)} ${shellQuote(pdir)} && chmod 0755 ${shellQuote(pdir)} && cp -f ${shellQuote(srcPath)} ${shellQuote(tmp)} && chmod 0644 ${shellQuote(tmp)} && mv -f ${shellQuote(tmp)} ${shellQuote(dest)} && rm -f ${shellQuote(ptmp)} && (ln ${shellQuote(dest)} ${shellQuote(ptmp)} 2>/dev/null || cp -f ${shellQuote(dest)} ${shellQuote(ptmp)}) && chmod 0644 ${shellQuote(ptmp)} && mv -f ${shellQuote(ptmp)} ${shellQuote(pdest)}`;
     const res = await exec(cmd);
     if (res.errno !== 0) {
       showToast(`导入失败：${res.stderr || '权限不足'}`);
       return;
     }
-    state.slots[slot] = { size: size || 1 };
+    const nowSec = Math.floor(Date.now() / 1000);
+    state.slots[slot] = { size: size || 1, mtime: nowSec };
     state.dirty = true;
+    invalidatePreviewFonts();
     renderAll();
-    showToast(`已导入 ${SLOT_META[slot].label}，记得点击应用`);
+    showToast(`已导入 ${SLOT_META[slot].label}，可先去预览页查看效果`);
   }
 
   async function clearSlot(slot) {
     const target = `${FONTS_DIR}/${slot}.ttf`;
-    const res = await exec(`rm -f ${shellQuote(target)}`);
+    const ptarget = `${MODDIR}/webroot/_preview/${slot}.ttf`;
+    const res = await exec(`rm -f ${shellQuote(target)} ${shellQuote(ptarget)}`);
     if (res.errno !== 0) {
       showToast('清除失败');
       return;
     }
     state.slots[slot] = null;
     state.dirty = true;
+    invalidatePreviewFonts();
     renderAll();
     showToast(`已清除 ${SLOT_META[slot].label}`);
   }
@@ -556,14 +601,115 @@ done
     }
   }
 
-  // ---------- 预览页渲染 ----------
+  // ---------- 预览页渲染与流式 FontFace 加载 ----------
+  function isIdentityWghtConfig() {
+    const c = state.config;
+    return (
+      c.WGHT_MODE === 0 ||
+      (c.WGHT_MODE === 1 && c.WGHT_MIN === 100 && c.WGHT_MAX === 900) ||
+      (c.WGHT_MODE === 2 && c.WGHT_OFFSET === 0) ||
+      (c.WGHT_MODE === 3 && WEIGHTS.every(([w]) => (c.WGHT_MAP[w] ?? w) === w))
+    );
+  }
+
+  function mapWeightForPreview(w) {
+    const c = state.config;
+    const clamp = (v) => Math.max(1, Math.min(1000, Math.round(v)));
+    if (c.WGHT_MODE === 1) {
+      const lo = Math.min(c.WGHT_MIN, c.WGHT_MAX);
+      const hi = Math.max(c.WGHT_MIN, c.WGHT_MAX);
+      if (lo <= 400 && hi >= 400) {
+        if (w <= 400) return clamp(lo + ((400 - lo) * (w - 100)) / 300);
+        return clamp(400 + ((hi - 400) * (w - 400)) / 500);
+      }
+      return clamp(lo + ((hi - lo) * (w - 100)) / 800);
+    }
+    if (c.WGHT_MODE === 2) return clamp(w + c.WGHT_OFFSET);
+    if (c.WGHT_MODE === 3) return clamp(c.WGHT_MAP[w] ?? w);
+    return w;
+  }
+
+  function currentPreviewSig() {
+    return ['main', 'en', 'mono', 'emoji']
+      .map((s) => (state.slots[s] ? `${s}:${state.slots[s].size}:${state.slots[s].mtime}` : `${s}:0`))
+      .join('|') + `|r${state.preview.rev}`;
+  }
+
+  function clearRegisteredPreviewFaces() {
+    while (registeredPreviewFaces.length > 0) {
+      const face = registeredPreviewFaces.pop();
+      try { document.fonts.delete(face); } catch (_) {}
+    }
+    state.preview.loadedSlots = { main: false, en: false, mono: false, emoji: false };
+  }
+
+  function invalidatePreviewFonts() {
+    state.preview.rev += 1;
+    state.preview.loadedSig = '';
+    state.preview.error = '';
+    clearRegisteredPreviewFaces();
+  }
+
+  async function ensurePreviewFontsLoaded() {
+    if (state.preview.source !== 'selected') return;
+    if (!state.slots.main) {
+      clearRegisteredPreviewFaces();
+      state.preview.loadedSig = '';
+      state.preview.error = '';
+      updatePreview();
+      return;
+    }
+
+    const sig = currentPreviewSig();
+    if (state.preview.loadedSig === sig && state.preview.loadedSlots.main) {
+      updatePreview();
+      return;
+    }
+    if (state.preview.loading) return;
+
+    if (state.isMock) {
+      state.preview.loadedSig = sig;
+      state.preview.loadedSlots = { main: true, en: !!state.slots.en, mono: !!state.slots.mono, emoji: !!state.slots.emoji };
+      updatePreview();
+      return;
+    }
+
+    state.preview.loading = true;
+    state.preview.error = '';
+    updatePreview();
+
+    clearRegisteredPreviewFaces();
+    const activeSlots = ['main', 'en', 'mono', 'emoji'].filter((s) => !!state.slots[s]);
+    let failedMain = false;
+
+    for (const slot of activeSlots) {
+      const fam = PREVIEW_FAMILIES[slot];
+      const v = `${state.slots[slot].mtime || 1}_${state.preview.rev}`;
+      try {
+        const face = new FontFace(fam, `url('_preview/${slot}.ttf?v=${v}')`, { weight: '100 900' });
+        await face.load();
+        document.fonts.add(face);
+        registeredPreviewFaces.push(face);
+        state.preview.loadedSlots[slot] = true;
+      } catch (err) {
+        state.preview.loadedSlots[slot] = false;
+        if (slot === 'main') failedMain = true;
+      }
+    }
+
+    state.preview.loading = false;
+    state.preview.loadedSig = failedMain ? '' : sig;
+    state.preview.error = failedMain ? '已选字体加载失败，已自动回退显示系统当前字体' : '';
+    updatePreview();
+  }
+
   function initPreview() {
     const table = $('weightTable');
     table.innerHTML = '';
     for (const [w, label] of WEIGHTS) {
       const row = document.createElement('div');
       row.className = 'weight-row';
-      row.innerHTML = `<div class="weight-tag">${w} · ${label}</div><div class="weight-text" data-w="${w}"></div>`;
+      row.innerHTML = `<div class="weight-tag" data-tag-w="${w}">${w} · ${label}</div><div class="weight-text" data-w="${w}"></div>`;
       table.appendChild(row);
     }
     updatePreview();
@@ -573,23 +719,85 @@ done
     const size = Number($('rngFontSize').value) || 18;
     const wght = Number($('rngVarWght').value) || 400;
     const text = $('txtSample').value || '春风拂槛露华浓 0123456789 LiteFont';
+    const useSelected = state.preview.source === 'selected';
+    const loaded = state.preview.loadedSlots;
+    const wghtCustom = useSelected && !isIdentityWghtConfig();
+
+    document.querySelectorAll('#previewSourceSeg .seg-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.src === state.preview.source);
+    });
+
+    // 状态说明
+    const statusEl = $('previewStatus');
+    if (!useSelected) {
+      statusEl.textContent = '当前显示手机系统已生效字体，可与「已选新字体」随时切换对比';
+    } else if (!state.slots.main) {
+      statusEl.textContent = '尚未选择主字体，当前回退显示系统字体';
+    } else if (state.preview.loading) {
+      statusEl.textContent = `正在流式加载已选新字体（${fmtSize(state.slots.main.size)}）…`;
+    } else if (state.preview.error) {
+      statusEl.textContent = state.preview.error;
+    } else if (loaded.main) {
+      const tags = [`主字体 ${fmtSize(state.slots.main.size)}`];
+      if (loaded.en) tags.push('独立英文');
+      if (loaded.mono) tags.push('等宽');
+      if (loaded.emoji) tags.push('Emoji');
+      if (wghtCustom) tags.push('已叠加字重微调');
+      statusEl.textContent = `正在实时预览未重启的新字体：${tags.join(' · ')}`;
+    } else {
+      statusEl.textContent = '点选此页自动加载已选新字体（硬链零拷贝，不占额外空间）';
+    }
+
+    // 计算当前字体栈
+    let bodyFamily = 'system-ui, -apple-system, sans-serif';
+    let monoFamily = 'monospace';
+    let emojiFamily = 'system-ui, -apple-system, sans-serif';
+    if (useSelected && loaded.main) {
+      bodyFamily = loaded.en
+        ? `"${PREVIEW_FAMILIES.en}", "${PREVIEW_FAMILIES.main}", system-ui, sans-serif`
+        : `"${PREVIEW_FAMILIES.main}", system-ui, sans-serif`;
+      monoFamily = loaded.mono
+        ? `"${PREVIEW_FAMILIES.mono}", "${PREVIEW_FAMILIES.main}", monospace`
+        : 'monospace';
+      if (loaded.emoji) emojiFamily = `"${PREVIEW_FAMILIES.emoji}", system-ui, sans-serif`;
+    }
 
     $('valFontSize').textContent = `${size} px`;
     $('valVarWght').textContent = String(wght);
 
     const stage = $('liveStage');
     stage.textContent = text;
+    stage.style.fontFamily = bodyFamily;
     stage.style.fontSize = `${size}px`;
     stage.style.fontWeight = String(wght);
     stage.style.fontVariationSettings = `"wght" ${wght}`;
 
-    document.querySelectorAll('#weightTable .weight-text').forEach((el) => {
-      const w = el.dataset.w;
-      el.textContent = text;
-      el.style.fontSize = `${size}px`;
-      el.style.fontWeight = w;
-      el.style.fontVariationSettings = `"wght" ${w}`;
-    });
+    $('weightTableTitle').textContent = useSelected && loaded.main
+      ? (wghtCustom ? '标准 9 档字重对照（已选新字体 · 叠加字重微调）' : '标准 9 档字重对照（已选新字体）')
+      : '标准 9 档字重对照（当前系统生效字体）';
+
+    for (const [w, label] of WEIGHTS) {
+      const effW = wghtCustom ? mapWeightForPreview(w) : w;
+      const tagEl = document.querySelector(`#weightTable [data-tag-w="${w}"]`);
+      const textEl = document.querySelector(`#weightTable [data-w="${w}"]`);
+      if (tagEl) {
+        tagEl.innerHTML = wghtCustom && effW !== w
+          ? `${w} · ${label}<span class="weight-map-pill">→ wght ${effW}</span>`
+          : `${w} · ${label}`;
+      }
+      if (textEl) {
+        textEl.textContent = text;
+        textEl.style.fontFamily = bodyFamily;
+        textEl.style.fontSize = `${size}px`;
+        textEl.style.fontWeight = String(effW);
+        textEl.style.fontVariationSettings = `"wght" ${effW}`;
+      }
+    }
+
+    const monoEl = $('monoSample');
+    const emojiEl = $('emojiSample');
+    if (monoEl) monoEl.style.fontFamily = monoFamily;
+    if (emojiEl) emojiEl.style.fontFamily = emojiFamily;
   }
 
   // ---------- 构建自定义 9 档输入 ----------
@@ -617,8 +825,23 @@ done
     document.querySelectorAll('.m3-navbar .nav-item').forEach((btn) => {
       btn.addEventListener('click', () => {
         const tab = btn.dataset.tab;
+        state.activeTab = tab;
         document.querySelectorAll('.m3-navbar .nav-item').forEach((b) => b.classList.toggle('active', b === btn));
         document.querySelectorAll('.page').forEach((p) => p.classList.toggle('active', p.id === `page-${tab}`));
+        if (tab === 'preview' && state.preview.source === 'selected') {
+          ensurePreviewFontsLoaded();
+        }
+      });
+    });
+
+    // 预览来源切换 (已选新字体 / 当前系统字体)
+    document.querySelectorAll('#previewSourceSeg .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.preview.source = btn.dataset.src;
+        updatePreview();
+        if (state.preview.source === 'selected') {
+          ensurePreviewFontsLoaded();
+        }
       });
     });
 

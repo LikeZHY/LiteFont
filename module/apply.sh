@@ -177,6 +177,34 @@ safe_remove_overlay() {
     rm -f "$real_path" 2>/dev/null || true
 }
 
+# 同步 webroot/_preview/<slot>.ttf 硬链 (0 额外磁盘占用，供 WebUI 预览未重启的新字体)
+sync_preview_links() {
+    local pdir="$MODDIR/webroot/_preview"
+    mkdir -p "$pdir"
+    chmod 0755 "$pdir" 2>/dev/null || true
+    local s="" src="" dst="" tmp="" ino_s="" ino_d=""
+    for s in main en mono emoji; do
+        src="$FONTS_DIR/$s.ttf"
+        dst="$pdir/$s.ttf"
+        if [ -f "$src" ]; then
+            ino_s="$(stat -c '%i' "$src" 2>/dev/null || echo '')"
+            ino_d="$(stat -c '%i' "$dst" 2>/dev/null || echo '')"
+            if [ -z "$ino_s" ] || [ "$ino_s" != "$ino_d" ]; then
+                tmp="$pdir/.$s.tmp.$$"
+                register_tmp "$tmp"
+                rm -f "$tmp"
+                if ! ln "$src" "$tmp" 2>/dev/null; then
+                    cp -f "$src" "$tmp" 2>/dev/null || continue
+                fi
+                chmod 0644 "$tmp" 2>/dev/null || true
+                mv -f "$tmp" "$dst" 2>/dev/null || rm -f "$tmp"
+            fi
+        else
+            rm -f "$dst" 2>/dev/null || true
+        fi
+    done
+}
+
 # 清理所有模块内 XML (恢复零 XML 覆写模式)
 clear_module_xmls() {
     safe_remove_overlay "$SYS_ETC_DIR/fonts.xml" "/system/etc/fonts.xml"
@@ -327,6 +355,7 @@ if [ ! -f "$MAIN_FONT" ]; then
         safe_remove_overlay "$SYS_FONT_DIR/$f" "/system/fonts/$f"
     done
     clear_module_xmls
+    sync_preview_links
     rm -f "$MODDIR/preload.list" 2>/dev/null || true
     echo "[*] 已恢复为系统默认字体状态 (重启后生效)"
     exit 0
@@ -385,8 +414,9 @@ else
     safe_remove_overlay "$SYS_FONT_DIR/NotoColorEmoji.ttf" "/system/fonts/NotoColorEmoji.ttf"
 fi
 
-# 4. 按需最小化修补本机原生 XML
+# 4. 按需最小化修补本机原生 XML，并同步 WebUI 预览硬链
 apply_xml_patches || exit 1
+sync_preview_links
 
 # 5. 生成精准 Zygisk 预热清单 (仅包含本模块实际替换的字体路径，跳过未替换的原生 Mono/Emoji/Roboto)
 PRELOAD_TMP="$MODDIR/.preload.list.tmp.$$"

@@ -635,6 +635,33 @@ html, body {
   pointer-events: none;
 }
 
+.segmented-bar.segmented-2 {
+  grid-template-columns: repeat(2, 1fr);
+  margin-bottom: 10px;
+}
+
+.preview-source-card {
+  margin-bottom: 12px;
+  padding: 14px 16px;
+}
+
+.preview-status {
+  font-size: 12.5px;
+  color: var(--md-on-surface-variant);
+  line-height: 1.45;
+}
+
+.weight-map-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 /* 预览页 */
 .live-stage {
   margin: 14px 0 12px;
