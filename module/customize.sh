@@ -8,7 +8,7 @@ OLD_MOD="/data/adb/modules/$MODID"
 
 ui_print ""
 ui_print "==============================="
-ui_print "        LiteFont v1.0.5        "
+ui_print "        LiteFont v1.0.6        "
 ui_print "  轻量化换字体 + Zygisk 预热   "
 ui_print "==============================="
 ui_print ""
@@ -50,7 +50,7 @@ if [ "$ZYGISK_OK" -eq 0 ] && [ ! -f /data/adb/magisk.db ]; then
 fi
 
 # 4. 设置脚本权限
-chmod 0755 "$MODPATH/apply.sh" "$MODPATH/action.sh" "$MODPATH/uninstall.sh" 2>/dev/null || true
+chmod 0755 "$MODPATH/apply.sh" "$MODPATH/uninstall.sh" 2>/dev/null || true
 chmod 0644 "$MODPATH/tools/xml-patch.awk" 2>/dev/null || true
 [ -f "$MODPATH/zygisk/arm64-v8a.so" ] && chmod 0644 "$MODPATH/zygisk/arm64-v8a.so" 2>/dev/null || true
 

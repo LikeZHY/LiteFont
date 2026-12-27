@@ -60,7 +60,7 @@ import os, zipfile
 module_dir = ${JSON.stringify(MODULE_DIR)}
 out_zip = ${JSON.stringify(outZip)}
 text_exts = ('.sh', '.awk', '.prop', '.html', '.css', '.js', '.keep')
-exec_files = ('apply.sh', 'action.sh', 'uninstall.sh', 'META-INF/com/google/android/update-binary')
+exec_files = ('apply.sh', 'uninstall.sh', 'META-INF/com/google/android/update-binary')
 
 with zipfile.ZipFile(out_zip, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
     for root, dirs, files in os.walk(module_dir):

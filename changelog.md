@@ -1,5 +1,8 @@
 # LiteFont 更新日志
 
+## v1.0.6
+- 移除 `action.sh`，去除模块在 KernelSU / Magisk 列表中的「执行」按钮，统一通过 WebUI 进行字体选择与应用操作，界面更简洁。
+
 ## v1.0.5
 - 新增 `module.yaml` 与 512×512 商店图标，适配 KernelSU 官方模块商店（不可变 Release）；
 - 新增 `updateJson` 在线检查更新支持，KernelSU / Magisk 管理器内可直接检测并更新后续版本。

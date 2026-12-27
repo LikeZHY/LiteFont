@@ -95,7 +95,7 @@
 | `mono.ttf` | 等宽字体 `DroidSansMono.ttf`（可选） |
 | `emoji.ttf` | Emoji 表情 `NotoColorEmoji.ttf`（可选） |
 
-随后在模块列表点击 **Action** 按钮（或执行 `sh /data/adb/modules/LiteFont/apply.sh`）并重启手机。
+随后执行 `sh /data/adb/modules/LiteFont/apply.sh` 并重启手机即可生效（推荐直接使用 WebUI 操作）。
 
 ---
 
@@ -129,7 +129,6 @@ LiteFont/
     ├── module.prop
     ├── customize.sh             # 安装与原生 XML 备份/升级继承
     ├── apply.sh                 # 原子安装、权限/SELinux 修复与 NoMount 热刷新
-    ├── action.sh                # 快捷应用按钮
     ├── uninstall.sh
     ├── tools/xml-patch.awk      # 纯 POSIX awk 本机 XML 最小化修补器
     ├── zygisk/arm64-v8a.so      # 预编译 6.7 KB 预热库
