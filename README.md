@@ -2,8 +2,8 @@
 
 # LiteFont
 
-**极致轻量化的 ColorOS / Android 换字体模块**  
-仅 **~28 KB** · 零裁剪主字体 · 默认零 XML 覆写 · NoMount / 元模块通用 · 内置 6.7 KB Zygisk 预热 · Material You WebUI
+**极致轻量化的 ColorOS 16 / 17 换字体模块**  
+仅 **~34 KB** · 零裁剪主字体 · 默认零 XML 覆写 · 支持 NoMount / `meta-overlayfs` · 内置极简 Zygisk 预热 · Material You WebUI
 
 [![Release](https://img.shields.io/github/v/release/LikeZHY/LiteFont?style=flat-square&color=2b5da3)](https://github.com/LikeZHY/LiteFont/releases)
 [![License](https://img.shields.io/github/license/LikeZHY/LiteFont?style=flat-square)](./LICENSE)
@@ -60,10 +60,11 @@
 
 | 项目 | 支持情况 |
 | --- | --- |
-| **系统** | ColorOS 16 / 17（Android 16 / 17，已在 OnePlus ColorOS 17.0.2 / SDK 37 实机长期验证） |
+| **系统** | **仅支持 ColorOS 16 / 17**（Android 16 / 17，已在 OnePlus ColorOS 17.0.2 / SDK 37 实机长期验证；其他品牌 ROM 不做适配保证） |
+| **Root 要求** | **仅支持永久 Root**（应用字体后需完整重启生效；**不支持临时 Root 及软重启**） |
 | **架构** | `arm64-v8a` |
 | **Root 管理器** | KernelSU / SukiSU / APatch（内置 WebUI）；Magisk 20.4+（配合 KsuWebUI Standalone / WebUI X 打开 WebUI，或手动放文件） |
-| **挂载方案 / 元模块** | **NoMount**、**Hybrid Mount (`meta-hybrid_mount`)**、**mountify**、**`meta-overlayfs`**、**Magic Mount**、Magisk 原生挂载 |
+| **挂载方案 / 元模块** | **NoMount**、**`meta-overlayfs`**（自动同步双目录 ext4 镜像与顶级 `system_ext/`）、**Hybrid Mount (`meta-hybrid_mount`)**、**mountify**、**Magic Mount**、Magisk 原生挂载 |
 | **Zygisk 环境** | KernelSU/SukiSU 内置 Zygisk、Zygisk Next、ReZygisk、NeoZygisk、Magisk 内置 Zygisk |
 
 ---
@@ -81,8 +82,8 @@
 1. 在 Root 管理器中点击 **LiteFont → WebUI** 打开界面。
 2. 点击 **「主字体 → 选择」**，在内置文件浏览器中挑选手机里的 `.ttf` / `.otf` 字体。
 3. （可选）按需设置独立英文、等宽或 Emoji 字体；留空则英文完整跟随主字体、等宽/Emoji 保持系统原生。
-4. （可选）如需调整可变字体的粗细，展开 **「高级配置 · 字重微调与 XML」** 开启微调。
-5. 点击底部 **「应用并重启」** 即可全局生效。
+4. （可选）如需按档位校准可变字体粗细，展开 **「高级配置 · 字重微调与 XML」** 开启微调；ColorOS 下使用模块自定义字重时，请将系统「字体粗细」保持在默认标准档（若仅需整体加粗/变细，建议关闭模块微调、直接使用系统自带滑块）。
+5. 点击底部 **「应用并重启」**（完整重启）即可全局生效。
 
 ### 3. 手动放置字体（无需 WebUI）
 

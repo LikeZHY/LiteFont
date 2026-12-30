@@ -15,6 +15,7 @@ BEGIN {
     wght_max += 0
     wght_offset += 0
     patch_opsans += 0
+    expand_sans += 0
     if (wght_min < 1) wght_min = 100
     if (wght_max < 1) wght_max = 900
     if (wght_min > 1000) wght_min = 1000
@@ -41,6 +42,7 @@ BEGIN {
     target_family = ""
     cur_weight = 0
     skip_font = 0
+    skip_roboto_block = 0
 }
 
 function clamp(v, lo, hi) {
@@ -143,6 +145,30 @@ function extract_attr(s, attr,    pat, pos, rest, qpos) {
 
     if (target_family != "") {
         if (task == "wght") {
+            # ColorOS fonts_base.xml 的 sans-serif 默认为单行 Roboto-Regular.ttf (supportedAxes="wght,ital")，
+            # 启用字重微调时将其展开为 9 档 SysFont-Regular.ttf，确保关闭系统动态字重后英数也完整走自定义字重
+            if (expand_sans == 1 && target_family == "sans-serif") {
+                if (skip_roboto_block) {
+                    if (index(code, "</font>") > 0) {
+                        skip_roboto_block = 0
+                    }
+                    next
+                }
+                if (index(code, "<font") > 0 && index(code, "Roboto-Regular.ttf") > 0 && index(code, "supportedAxes=") > 0) {
+                    for (ew = 100; ew <= 900; ew += 100) {
+                        nw = map_weight(ew)
+                        printf "        <font weight=\"%d\" style=\"normal\">SysFont-Regular.ttf\n", ew
+                        printf "            <axis tag=\"ital\" stylevalue=\"0\" />\n"
+                        printf "            <axis tag=\"wdth\" stylevalue=\"100\" />\n"
+                        printf "            <axis tag=\"wght\" stylevalue=\"%d\" />\n", nw
+                        printf "        </font>\n"
+                    }
+                    if (index(code, "</font>") == 0) {
+                        skip_roboto_block = 1
+                    }
+                    next
+                }
+            }
             if (index(code, "<font") > 0) {
                 wstr = extract_attr(code, "weight")
                 cur_weight = (wstr != "" ? wstr + 0 : 0)
@@ -152,6 +178,13 @@ function extract_attr(s, attr,    pat, pos, rest, qpos) {
                 new_w = map_weight(cur_weight)
                 # 仅替换 stylevalue="..." 数值, 保留原始缩进与格式
                 sub(/stylevalue="[0-9.]+"/, "stylevalue=\"" new_w "\"", line)
+            }
+            if (!skip_font && cur_weight > 0 && index(code, "</font>") > 0 && index(code, "SysFont-Static-Regular.ttf") > 0) {
+                new_w = map_weight(cur_weight)
+                # ColorOS fonts_ule.xml 的 weight="400" 默认无 wght 轴节点，改动时补齐
+                if (new_w != cur_weight) {
+                    sub(/<\/font>/, "\n            <axis tag=\"wght\" stylevalue=\"" new_w "\" />\n        </font>", line)
+                }
             }
             if (index(code, "</font>") > 0) {
                 cur_weight = 0
@@ -172,6 +205,7 @@ function extract_attr(s, attr,    pat, pos, rest, qpos) {
         target_family = ""
         cur_weight = 0
         skip_font = 0
+        skip_roboto_block = 0
     }
 
     print line

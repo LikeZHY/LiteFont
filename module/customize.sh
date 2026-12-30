@@ -8,7 +8,7 @@ OLD_MOD="/data/adb/modules/$MODID"
 
 ui_print ""
 ui_print "==============================="
-ui_print "        LiteFont v1.0.6        "
+ui_print "        LiteFont v1.0.7        "
 ui_print "  轻量化换字体 + Zygisk 预热   "
 ui_print "==============================="
 ui_print ""
@@ -89,6 +89,10 @@ if [ -d "$OLD_MOD/FONTS" ]; then
 fi
 
 # 7. 若已有主字体则立即执行应用，否则提示重启后打开 WebUI 选择字体
+# 若旧版在 meta-overlayfs 镜像内遗留了 system/system_ext，顺手清理以免遮蔽软链
+if [ -d "/data/adb/metamodule/mnt/$MODID/system/system_ext" ]; then
+    rm -rf "/data/adb/metamodule/mnt/$MODID/system/system_ext" 2>/dev/null || true
+fi
 if [ -f "$MODPATH/FONTS/main.ttf" ]; then
     ui_print ""
     sh "$MODPATH/apply.sh" "$MODPATH"

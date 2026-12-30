@@ -5,21 +5,59 @@
 #   1. 主字体完整保留、绝不强行裁剪 CJK，避免 12.0 式回退错乱
 #   2. 兼容 NoMount / Hybrid Mount VFS: 每个槽位先生成独立新 inode，再硬链 + 原子 rename，不原地截断
 #   3. 显式设置 umask 022、0755/0644 与正确的 SELinux 上下文 (system_file / system_font_fallback_file)
-#   4. 默认零 XML 覆写；仅在开启字重微调且实际有改动、或显式勾选 font_fallback 接管时，基于本机原生 XML 定向修补
+#   4. 自动适配 KernelSU meta-overlayfs 双目录 ext4 镜像 (/data/adb/metamodule/mnt/LiteFont) 及顶级 system_ext/
+#   5. 默认零 XML 覆写；仅在开启字重微调且实际有改动、或显式勾选 font_fallback 接管时，基于本机原生 XML 定向修补
 
 umask 022
 
 MODDIR="${1:-${0%/*}}"
 [ -d "$MODDIR" ] || MODDIR="/data/adb/modules/LiteFont"
 NM_BIN="/data/adb/modules/nomount/bin/nm"
+META_IMG="/data/adb/metamodule/modules.img"
+META_MNT="/data/adb/metamodule/mnt"
 
 FONTS_DIR="$MODDIR/FONTS"
 CONFIG_FILE="$FONTS_DIR/config.env"
 BACKUP_ORIG="$MODDIR/backup/orig"
-SYS_FONT_DIR="$MODDIR/system/fonts"
-SYS_ETC_DIR="$MODDIR/system/etc"
-SYSEXT_ETC_DIR="$MODDIR/system/system_ext/etc"
 PATCH_AWK="$MODDIR/tools/xml-patch.awk"
+
+# 检测是否处于 KernelSU meta-overlayfs 双目录镜像模式
+USE_META_OVERLAYFS=0
+if [ -f "$META_IMG" ] && [ ! -f "/data/adb/metamodule/disable" ]; then
+    USE_META_OVERLAYFS=1
+fi
+
+# 决定分区覆写写入根目录:
+# - WebUI 运行期 + meta-overlayfs: 直接原子写入 /data/adb/metamodule/mnt/LiteFont (并采用顶级 system_ext/)
+# - 刷入期 (customize.sh) + meta-overlayfs: 写入 $MODDIR (采用顶级 system_ext/)，由 metainstall.sh 复制进镜像
+# - NoMount / Magisk / 标准挂载: 写入 $MODDIR (采用 system/system_ext/)
+OVERLAY_ROOT="$MODDIR"
+if [ "$USE_META_OVERLAYFS" -eq 1 ]; then
+    if [ "$MODDIR" = "/data/adb/modules/LiteFont" ]; then
+        if ! mountpoint -q "$META_MNT" 2>/dev/null; then
+            mkdir -p "$META_MNT"
+            command -v chcon >/dev/null 2>&1 && chcon u:object_r:ksu_file:s0 "$META_IMG" 2>/dev/null || true
+            if ! mount -t ext4 -o loop,rw,noatime "$META_IMG" "$META_MNT" 2>/dev/null; then
+                echo "[✗] 无法挂载 meta-overlayfs 模块镜像 ($META_IMG)"
+                exit 1
+            fi
+        fi
+        OVERLAY_ROOT="$META_MNT/LiteFont"
+        mkdir -p "$OVERLAY_ROOT"
+        chmod 0755 "$OVERLAY_ROOT" 2>/dev/null || true
+    fi
+    SYS_FONT_DIR="$OVERLAY_ROOT/system/fonts"
+    SYS_ETC_DIR="$OVERLAY_ROOT/system/etc"
+    SYSEXT_ROOT="$OVERLAY_ROOT/system_ext"
+    SYSEXT_ETC_DIR="$SYSEXT_ROOT/etc"
+    # 清理旧版可能残留在 system/system_ext 的目录，防止 OverlayFS 遮蔽 /system/system_ext 软链
+    rm -rf "$OVERLAY_ROOT/system/system_ext" "$MODDIR/system/system_ext" 2>/dev/null || true
+else
+    SYS_FONT_DIR="$OVERLAY_ROOT/system/fonts"
+    SYS_ETC_DIR="$OVERLAY_ROOT/system/etc"
+    SYSEXT_ROOT="$OVERLAY_ROOT/system/system_ext"
+    SYSEXT_ETC_DIR="$SYSEXT_ROOT/etc"
+fi
 
 # 默认配置
 WGHT_MODE=0
@@ -212,7 +250,7 @@ clear_module_xmls() {
     safe_remove_overlay "$SYSEXT_ETC_DIR/fonts_base.xml" "/system_ext/etc/fonts_base.xml"
     safe_remove_overlay "$SYSEXT_ETC_DIR/fonts_ule.xml" "/system_ext/etc/fonts_ule.xml"
     rmdir "$SYS_ETC_DIR" 2>/dev/null || true
-    rmdir "$SYSEXT_ETC_DIR" "$MODDIR/system/system_ext" 2>/dev/null || true
+    rmdir "$SYSEXT_ETC_DIR" "$SYSEXT_ROOT" 2>/dev/null || true
 }
 
 # 按配置执行本机原生 XML 最小化修补
@@ -261,6 +299,8 @@ fonts_ule.xml:$SYSEXT_ETC_DIR/fonts_ule.xml:/system_ext/etc/fonts_ule.xml
             mkdir -p "$(dirname "$dest")"
             tmp="$(dirname "$dest")/.${orig_name}.tmp.$$"
             register_tmp "$tmp"
+            local do_expand=0
+            [ "$orig_name" = "fonts_base.xml" ] && do_expand=1
             if awk -v task=wght \
                    -v wght_mode="$WGHT_MODE" \
                    -v wght_min="$WGHT_MIN" \
@@ -268,6 +308,7 @@ fonts_ule.xml:$SYSEXT_ETC_DIR/fonts_ule.xml:/system_ext/etc/fonts_ule.xml
                    -v wght_offset="$WGHT_OFFSET" \
                    -v wght_map="$WGHT_MAP" \
                    -v patch_opsans="$PATCH_OPSANS" \
+                   -v expand_sans="$do_expand" \
                    -f "$PATCH_AWK" "$orig" >"$tmp"; then
                 if [ -s "$tmp" ] && grep -q '</familyset>' "$tmp"; then
                     if cmp -s "$orig" "$tmp" 2>/dev/null; then
@@ -330,12 +371,15 @@ fonts_ule.xml:$SYSEXT_ETC_DIR/fonts_ule.xml:/system_ext/etc/fonts_ule.xml
     fi
 
     rmdir "$SYS_ETC_DIR" 2>/dev/null || true
-    rmdir "$SYSEXT_ETC_DIR" "$MODDIR/system/system_ext" 2>/dev/null || true
+    rmdir "$SYSEXT_ETC_DIR" "$SYSEXT_ROOT" 2>/dev/null || true
     return 0
 }
 
 # ---------- 主流程 ----------
 echo "=== LiteFont 开始应用 ==="
+if [ "$USE_META_OVERLAYFS" -eq 1 ]; then
+    echo "[*] 检测到 meta-overlayfs 镜像模式，写入目标: $OVERLAY_ROOT"
+fi
 load_config
 mkdir -p "$FONTS_DIR" "$SYS_FONT_DIR"
 
@@ -355,6 +399,10 @@ if [ ! -f "$MAIN_FONT" ]; then
         safe_remove_overlay "$SYS_FONT_DIR/$f" "/system/fonts/$f"
     done
     clear_module_xmls
+    rmdir "$SYS_FONT_DIR" "$OVERLAY_ROOT/system" 2>/dev/null || true
+    if [ "$OVERLAY_ROOT" != "$MODDIR" ]; then
+        rm -rf "$MODDIR/system" "$MODDIR/system_ext" 2>/dev/null || true
+    fi
     sync_preview_links
     rm -f "$MODDIR/preload.list" 2>/dev/null || true
     echo "[*] 已恢复为系统默认字体状态 (重启后生效)"
@@ -434,8 +482,12 @@ for f in \
 done
 atomic_write_file "$PRELOAD_TMP" "$MODDIR/preload.list" "u:object_r:system_file:s0" || true
 
-# 6. 修复所有模块内目录权限 (防止 WebUI umask 077 留下 0700 目录) 与 SELinux 上下文
-for d in "$MODDIR/system" "$SYS_FONT_DIR" "$SYS_ETC_DIR" "$MODDIR/system/system_ext" "$SYSEXT_ETC_DIR"; do
+# 6. 修复所有覆写目录权限 (防止 WebUI umask 077 留下 0700 目录) 与 SELinux 上下文
+if [ "$OVERLAY_ROOT" != "$MODDIR" ] && [ -d "$OVERLAY_ROOT" ]; then
+    chmod 0755 "$OVERLAY_ROOT" 2>/dev/null || true
+    command -v chcon >/dev/null 2>&1 && chcon u:object_r:system_file:s0 "$OVERLAY_ROOT" 2>/dev/null || true
+fi
+for d in "$OVERLAY_ROOT/system" "$SYS_FONT_DIR" "$SYS_ETC_DIR" "$SYSEXT_ROOT" "$SYSEXT_ETC_DIR"; do
     if [ -d "$d" ]; then
         chmod 0755 "$d" 2>/dev/null || true
         if command -v chcon >/dev/null 2>&1; then
@@ -444,8 +496,14 @@ for d in "$MODDIR/system" "$SYS_FONT_DIR" "$SYS_ETC_DIR" "$MODDIR/system/system_
     fi
 done
 
+# 6.5 若处于 meta-overlayfs 镜像模式且已直接写入镜像，清理模块元数据目录下的冗余旧 system/ 节省空间
+if [ "$USE_META_OVERLAYFS" -eq 1 ] && [ "$OVERLAY_ROOT" != "$MODDIR" ]; then
+    rm -rf "$MODDIR/system" "$MODDIR/system_ext" 2>/dev/null || true
+    echo "[✓] 已同步至 meta-overlayfs 模块镜像 (完整重启后生效)"
+fi
+
 # 7. 若当前在已安装模块目录且 NoMount 处于活跃状态，自动刷新本模块 VFS 规则 (消除旧 inode 的 (deleted) 引用)
-if [ "$MODDIR" = "/data/adb/modules/LiteFont" ] && [ -x "$NM_BIN" ]; then
+if [ "$MODDIR" = "/data/adb/modules/LiteFont" ] && [ "$USE_META_OVERLAYFS" -eq 0 ] && [ -x "$NM_BIN" ]; then
     if "$NM_BIN" version >/dev/null 2>&1; then
         "$NM_BIN" module unload "$MODDIR" >/dev/null 2>&1 || true
         if "$NM_BIN" module load "$MODDIR" >/dev/null 2>&1; then

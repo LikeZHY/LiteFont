@@ -30,9 +30,9 @@
     activeTab: 'config',
     slots: { main: null, en: null, mono: null, emoji: null },
     lastApplied: '',
-    version: 'v1.0.6',
+    version: 'v1.0.7',
     zygisk: { ok: false, text: '未检测到 Zygisk' },
-    mount: { ok: false, text: '未知挂载' },
+    mount: { ok: false, type: 'standard', text: '未知挂载' },
     config: {
       WGHT_MODE: 0,
       WGHT_MIN: 100,
@@ -55,6 +55,7 @@
       slot: 'main',
       dir: '/sdcard',
       entries: [],
+      seq: 0,
     },
   };
 
@@ -97,11 +98,11 @@
       return Promise.resolve({
         errno: 0,
         stdout: [
-          'VERSION=v1.0.6',
+          'VERSION=v1.0.7',
           'ZYGISK=builtin',
           'SO_OK=1',
           'MOUNT=nomount',
-          'LAST_APPLIED=2026-12-25 10:40:00',
+          'LAST_APPLIED=2026-12-30 21:40:00',
           'SLOT_main=18423104:1798160000',
           'SLOT_en=0:0',
           'SLOT_mono=0:0',
@@ -122,7 +123,7 @@
     if (cmd.includes('__LF_LIST__')) {
       return Promise.resolve({
         errno: 0,
-        stdout: 'D|Fonts|0\nF|MiSans-VF.ttf|14820352\nF|OPPO-Sans-4.ttf|22775460\nF|JetBrainsMono-Regular.ttf|278120',
+        stdout: 'D|0|Fonts\nF|14820352|MiSans-VF.ttf\nF|22775460|OPPO-Sans-4.ttf\nF|278120|JetBrainsMono-Regular.ttf',
         stderr: '',
       });
     }
@@ -279,8 +280,10 @@ echo "CONFIG_END"
     }
 
     state.mount = mountType === 'nomount'
-      ? { ok: true, text: 'NoMount VFS 兼容' }
-      : { ok: true, text: `挂载：${mountType}` };
+      ? { ok: true, type: 'nomount', text: 'NoMount VFS 兼容' }
+      : mountType === 'meta-overlayfs'
+        ? { ok: true, type: 'meta-overlayfs', text: 'meta-overlayfs 镜像同步' }
+        : { ok: true, type: mountType, text: `挂载：${mountType}` };
 
     renderAll();
     if (state.activeTab === 'preview' && state.preview.source === 'selected') {
@@ -455,36 +458,47 @@ echo "CONFIG_END"
 
   async function browseDir(dir) {
     const cleanDir = dir.replace(/\/+$/, '') || '/';
+    const seq = ++state.picker.seq;
     state.picker.dir = cleanDir;
     $('pickerPath').textContent = cleanDir;
     $('pickerList').innerHTML = '<div class="empty-tip">读取目录中…</div>';
 
+    // 零 basename 子进程 fork：cd 后直接利用 shell 内建判断目录，并对匹配的字体批量单次 stat
     const cmd = `
-echo "__LF_LIST__"
 DIR=${shellQuote(cleanDir)}
-[ -d "$DIR" ] || exit 1
-for p in "$DIR"/*; do
-  [ -e "$p" ] || continue
-  name=$(basename "$p")
-  if [ -d "$p" ]; then
-    echo "D|$name|0"
-  else
-    case "$name" in
-      *.ttf|*.TTF|*.otf|*.OTF)
-        sz=$(stat -c '%s' "$p" 2>/dev/null || wc -c < "$p" 2>/dev/null)
-        echo "F|$name|\${sz:-0}"
-        ;;
-    esac
-  fi
+cd "$DIR" 2>/dev/null || exit 1
+echo "__LF_LIST__"
+for name in *; do
+  [ -d "$name" ] && printf 'D|0|%s\\n' "$name"
 done
+set --
+for name in *.[tT][tT][fF] *.[oO][tT][fF]; do
+  [ -f "$name" ] && set -- "$@" "$name"
+done
+if [ "$#" -gt 0 ]; then
+  stat -c 'F|%s|%n' -- "$@" 2>/dev/null || {
+    for name in "$@"; do
+      sz=$(wc -c < "$name" 2>/dev/null)
+      printf 'F|%s|%s\\n' "\${sz:-0}" "$name"
+    done
+  }
+fi
 `;
     const res = await exec(cmd);
+    if (seq !== state.picker.seq) return;
+
     const entries = [];
     for (const line of res.stdout.split(/\r?\n/)) {
       if (!line || line === '__LF_LIST__') continue;
-      const parts = line.split('|');
-      if (parts.length < 3) continue;
-      entries.push({ type: parts[0], name: parts[1], size: parseInt(parts[2], 10) || 0 });
+      const p1 = line.indexOf('|');
+      if (p1 < 0) continue;
+      const p2 = line.indexOf('|', p1 + 1);
+      if (p2 < 0) continue;
+      const type = line.slice(0, p1);
+      const size = parseInt(line.slice(p1 + 1, p2), 10) || 0;
+      const name = line.slice(p2 + 1);
+      if (!name) continue;
+      entries.push({ type, name, size });
     }
     entries.sort((a, b) => {
       if (a.type !== b.type) return a.type === 'D' ? -1 : 1;
@@ -504,7 +518,7 @@ done
       return;
     }
 
-    list.innerHTML = '';
+    const frag = document.createDocumentFragment();
     for (const item of filtered) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -523,8 +537,10 @@ done
           importFont(state.picker.slot, full, item.size);
         }
       });
-      list.appendChild(btn);
+      frag.appendChild(btn);
     }
+    list.innerHTML = '';
+    list.appendChild(frag);
   }
 
   async function importFont(slot, srcPath, size) {
@@ -790,7 +806,11 @@ done
         textEl.style.fontFamily = bodyFamily;
         textEl.style.fontSize = `${size}px`;
         textEl.style.fontWeight = String(effW);
-        textEl.style.fontVariationSettings = `"wght" ${effW}`;
+        // 仅在「已选新字体」模式下显式注入 wght 轴以模拟 XML 映射；
+        // 「当前系统字体」模式保持 normal，避免 CSS 覆盖系统 fonts.xml 的 stylevalue 映射
+        textEl.style.fontVariationSettings = useSelected && loaded.main
+          ? `"wght" ${effW}`
+          : 'normal';
       }
     }
 

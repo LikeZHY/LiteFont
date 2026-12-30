@@ -1,5 +1,12 @@
 # LiteFont 更新日志
 
+## v1.0.7
+- **修复 `meta-overlayfs` 挂载下修改字体/字重不生效的问题**（#2）：自动检测 KernelSU `meta-overlayfs` 双目录 ext4 镜像（`/data/adb/metamodule/mnt/LiteFont`），将字体与 XML 原子同步写入镜像并规范化为顶级 `system_ext/` 路径，防止遮蔽 `/system/system_ext` 软链；
+- **完善 ColorOS `fonts_base.xml` 与 `fonts_ule.xml` 字重修补**：开启字重微调时自动展开 `fonts_base.xml` 的 `sans-serif` 9 档映射并补齐 `fonts_ule.xml` 的 `weight="400"` 字重轴，同时在 WebUI 提示 ColorOS 系统「字体粗细」滑块会覆盖模块 XML 配置；
+- **修复预览页「当前系统字体」字重显示偏差**（#2）：移除该模式下强制注入的 `font-variation-settings`，避免 CSS 绕过系统 `fonts.xml` 的 `stylevalue` 映射；
+- **大幅优化内置文件选择器流畅度**（#1）：重构目录遍历脚本消除每文件 `basename` 子进程 fork，配合 `DocumentFragment` 批量渲染与异步竞态保护，解决大目录卡顿延迟；
+- **明确兼容范围**：专注支持 **ColorOS 16 / 17** 与 **永久 Root**（完整重启生效，不支持临时 Root / 软重启）。
+
 ## v1.0.6
 - 移除 `action.sh`，去除模块在 KernelSU / Magisk 列表中的「执行」按钮，统一通过 WebUI 进行字体选择与应用操作，界面更简洁。
 
