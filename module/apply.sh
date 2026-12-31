@@ -27,6 +27,14 @@ if [ -f "$META_IMG" ] && [ ! -f "/data/adb/metamodule/disable" ]; then
     USE_META_OVERLAYFS=1
 fi
 
+# 检测是否处于 HybridMount 环境 (兼容新老版本的顶级 system_ext -> ./system/system_ext 软链约定)
+IS_HYBRID_MOUNT=0
+if [ "$USE_META_OVERLAYFS" -eq 0 ]; then
+    if [ "${HYBRID_MOUNT:-}" = "true" ] || [ -d "/data/adb/modules/hybrid_mount" ] || [ -d "/data/adb/hybrid-mount" ]; then
+        IS_HYBRID_MOUNT=1
+    fi
+fi
+
 # 决定分区覆写写入根目录:
 # - WebUI 运行期 + meta-overlayfs: 直接原子写入 /data/adb/metamodule/mnt/LiteFont (并采用顶级 system_ext/)
 # - 刷入期 (customize.sh) + meta-overlayfs: 写入 $MODDIR (采用顶级 system_ext/)，由 metainstall.sh 复制进镜像
@@ -243,6 +251,20 @@ sync_preview_links() {
     done
 }
 
+# 维护 HybridMount 顶级 system_ext -> ./system/system_ext 兼容软链
+sync_hybrid_symlinks() {
+    [ "$IS_HYBRID_MOUNT" -eq 1 ] || return 0
+    if [ -d "$MODDIR/system/system_ext" ] && [ -d "/system_ext" ] && [ -L "/system/system_ext" ]; then
+        if [ ! -e "$MODDIR/system_ext" ] && [ ! -L "$MODDIR/system_ext" ]; then
+            ln -s "./system/system_ext" "$MODDIR/system_ext" 2>/dev/null || true
+        fi
+    else
+        if [ -L "$MODDIR/system_ext" ]; then
+            rm -f "$MODDIR/system_ext" 2>/dev/null || true
+        fi
+    fi
+}
+
 # 清理所有模块内 XML (恢复零 XML 覆写模式)
 clear_module_xmls() {
     safe_remove_overlay "$SYS_ETC_DIR/fonts.xml" "/system/etc/fonts.xml"
@@ -251,6 +273,7 @@ clear_module_xmls() {
     safe_remove_overlay "$SYSEXT_ETC_DIR/fonts_ule.xml" "/system_ext/etc/fonts_ule.xml"
     rmdir "$SYS_ETC_DIR" 2>/dev/null || true
     rmdir "$SYSEXT_ETC_DIR" "$SYSEXT_ROOT" 2>/dev/null || true
+    sync_hybrid_symlinks
 }
 
 # 按配置执行本机原生 XML 最小化修补
@@ -372,6 +395,7 @@ fonts_ule.xml:$SYSEXT_ETC_DIR/fonts_ule.xml:/system_ext/etc/fonts_ule.xml
 
     rmdir "$SYS_ETC_DIR" 2>/dev/null || true
     rmdir "$SYSEXT_ETC_DIR" "$SYSEXT_ROOT" 2>/dev/null || true
+    sync_hybrid_symlinks
     return 0
 }
 
@@ -466,21 +490,8 @@ fi
 apply_xml_patches || exit 1
 sync_preview_links
 
-# 5. 生成精准 Zygisk 预热清单 (仅包含本模块实际替换的字体路径，跳过未替换的原生 Mono/Emoji/Roboto)
-PRELOAD_TMP="$MODDIR/.preload.list.tmp.$$"
-register_tmp "$PRELOAD_TMP"
-: >"$PRELOAD_TMP"
-for f in \
-    SysSans-Hans-Regular.ttf SysFont-Hans-Regular.ttf \
-    SysSans-Hant-Regular.ttf SysFont-Hant-Regular.ttf \
-    SysSans-En-Regular.ttf SysFont-Regular.ttf SysFont-Static-Regular.ttf \
-    OPSans-En-Regular.ttf Roboto-Regular.ttf \
-    DroidSansMono.ttf NotoColorEmoji.ttf; do
-    if [ -f "$SYS_FONT_DIR/$f" ]; then
-        printf '/system/fonts/%s\n' "$f" >>"$PRELOAD_TMP"
-    fi
-done
-atomic_write_file "$PRELOAD_TMP" "$MODDIR/preload.list" "u:object_r:system_file:s0" || true
+# 5. 清理旧版遗留的 preload.list (v1.0.8+ Zygisk 预热器已直接内置全部 9 个核心路径)
+rm -f "$MODDIR/preload.list" 2>/dev/null || true
 
 # 6. 修复所有覆写目录权限 (防止 WebUI umask 077 留下 0700 目录) 与 SELinux 上下文
 if [ "$OVERLAY_ROOT" != "$MODDIR" ] && [ -d "$OVERLAY_ROOT" ]; then

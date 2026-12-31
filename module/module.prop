@@ -1,7 +1,7 @@
 id=LiteFont
 name=LiteFont
-version=v1.0.7
-versionCode=107
+version=v1.0.8
+versionCode=108
 author=LikeZHY
 description=极致轻量化的 ColorOS 16/17 换字体模块（仅支持永久 Root）：完整保留主字体不裁剪、支持 NoMount / meta-overlayfs、按需最小化修补本机 XML、内置极简 Zygisk 字体预热与 Material You WebUI。
 updateJson=https://raw.githubusercontent.com/LikeZHY/LiteFont/main/update.json

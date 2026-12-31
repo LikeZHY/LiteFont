@@ -29,10 +29,13 @@
     dirty: false,
     activeTab: 'config',
     slots: { main: null, en: null, mono: null, emoji: null },
+    slotHeaders: { main: '', en: '', mono: '', emoji: '' },
+    fontMeta: { main: null, en: null, mono: null, emoji: null },
     lastApplied: '',
-    version: 'v1.0.7',
+    version: 'v1.0.8',
     zygisk: { ok: false, text: '未检测到 Zygisk' },
-    mount: { ok: false, type: 'standard', text: '未知挂载' },
+    mount: { ok: false, type: 'standard', isVfs: false, text: '未知挂载' },
+    umountActive: false,
     config: {
       WGHT_MODE: 0,
       WGHT_MIN: 100,
@@ -98,12 +101,14 @@
       return Promise.resolve({
         errno: 0,
         stdout: [
-          'VERSION=v1.0.7',
+          'VERSION=v1.0.8',
           'ZYGISK=builtin',
           'SO_OK=1',
           'MOUNT=nomount',
-          'LAST_APPLIED=2026-12-30 21:40:00',
-          'SLOT_main=18423104:1798160000',
+          'IS_VFS=1',
+          'UMOUNT=0',
+          'LAST_APPLIED=2026-12-31 18:30:00',
+          'SLOT_main=20093424:1798160000',
           'SLOT_en=0:0',
           'SLOT_mono=0:0',
           'SLOT_emoji=0:0',
@@ -145,7 +150,8 @@
     if (n <= 0) return '';
     if (n < 1024) return `${n} B`;
     if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-    return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+    const mb = n / (1024 * 1024);
+    return `${mb >= 10 ? mb.toFixed(1) : mb.toFixed(2)} MB`;
   }
 
   let toastTimer = null;
@@ -171,6 +177,215 @@
     return out;
   }
 
+  // ---------- SFNT 字体头部极速元数据解析 (按块 lseek 读取，零大文件内存占用) ----------
+  function b64ToBytes(b64) {
+    try {
+      const bin = atob(String(b64 || '').trim());
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    } catch (_) {
+      return new Uint8Array(0);
+    }
+  }
+
+  function parseNameTable(bytes) {
+    if (bytes.byteLength < 6) return '';
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const count = dv.getUint16(2, false);
+    const strOff = dv.getUint16(4, false);
+    const decUtf16 = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-16be') : null;
+    let best = '';
+    let bestScore = -1;
+
+    for (let i = 0; i < count && 6 + (i + 1) * 12 <= dv.byteLength; i++) {
+      const p = 6 + i * 12;
+      const pid = dv.getUint16(p, false);
+      const lid = dv.getUint16(p + 4, false);
+      const nid = dv.getUint16(p + 6, false);
+      const len = dv.getUint16(p + 8, false);
+      const off = dv.getUint16(p + 10, false);
+      if (nid !== 16 && nid !== 1 && nid !== 4) continue;
+      if (len === 0 || strOff + off + len > dv.byteLength) continue;
+
+      let idWeight = nid === 16 ? 30 : nid === 1 ? 20 : 10;
+      let langWeight = 0;
+      if (pid === 3 || pid === 0) {
+        if (lid === 0x0804) langWeight = 9;
+        else if (lid === 0x0404 || lid === 0x0c04) langWeight = 7;
+        else if (lid === 0x0409 || pid === 0) langWeight = 5;
+        else langWeight = 2;
+      } else if (pid === 1) {
+        langWeight = 3;
+      } else {
+        continue;
+      }
+      const score = idWeight + langWeight;
+      if (score <= bestScore) continue;
+
+      const raw = bytes.subarray(strOff + off, strOff + off + len);
+      let text = '';
+      if (pid === 3 || pid === 0) {
+        if (decUtf16) text = decUtf16.decode(raw);
+      } else {
+        for (let j = 0; j < raw.length; j++) text += String.fromCharCode(raw[j]);
+      }
+      text = text.replace(/[\x00-\x1f]/g, '').trim();
+      if (text) {
+        best = text;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  let inspectSeq = 0;
+  async function inspectSlotFonts() {
+    const mySeq = ++inspectSeq;
+    if (state.isMock || window.__LF_MOCK_META__) {
+      const m = window.__LF_MOCK_META__ || {
+        name: 'MiSans VF',
+        isTtc: false,
+        wght: { min: 150, def: 330, max: 700 },
+        hheaRatio: 1.326,
+      };
+      state.fontMeta.main = state.slots.main
+        ? { sig: `${state.slots.main.size}:${state.slots.main.mtime}`, ...m }
+        : null;
+      renderAll();
+      return;
+    }
+
+    const plans = [];
+    const cmdParts = [];
+
+    for (const slot of ['main', 'en', 'mono', 'emoji']) {
+      const info = state.slots[slot];
+      if (!info) {
+        state.fontMeta[slot] = null;
+        continue;
+      }
+      const sig = `${info.size}:${info.mtime}`;
+      if (state.fontMeta[slot] && state.fontMeta[slot].sig === sig) continue;
+
+      const hdr = b64ToBytes(state.slotHeaders[slot]);
+      if (hdr.byteLength < 12) continue;
+      const dv = new DataView(hdr.buffer, hdr.byteOffset, hdr.byteLength);
+      const sfnt = dv.getUint32(0, false);
+
+      if (sfnt === 0x74746366) {
+        state.fontMeta[slot] = { sig, isTtc: true, name: '', wght: null, hheaRatio: 0 };
+        continue;
+      }
+      if (sfnt !== 0x00010000 && sfnt !== 0x4f54544f && sfnt !== 0x74727565) {
+        state.fontMeta[slot] = { sig, isTtc: false, invalid: true, name: '', wght: null, hheaRatio: 0 };
+        continue;
+      }
+
+      const numTables = Math.min(dv.getUint16(4, false), Math.floor((hdr.byteLength - 12) / 16));
+      const tables = {};
+      for (let i = 0; i < numTables; i++) {
+        const p = 12 + i * 16;
+        const tag = String.fromCharCode(dv.getUint8(p), dv.getUint8(p + 1), dv.getUint8(p + 2), dv.getUint8(p + 3));
+        if (tag === 'head' || tag === 'hhea' || tag === 'fvar' || tag === 'name') {
+          tables[tag] = { off: dv.getUint32(p + 8, false), len: dv.getUint32(p + 12, false) };
+        }
+      }
+
+      const fpath = shellQuote(`${FONTS_DIR}/${slot}.ttf`);
+      const caps = { head: 64, hhea: 48, fvar: 512, name: 16384 };
+      const reqs = {};
+      for (const tag of ['head', 'hhea', 'fvar', 'name']) {
+        if (!tables[tag] || tables[tag].len === 0) continue;
+        const off = tables[tag].off;
+        const capLen = Math.min(tables[tag].len, caps[tag]);
+        const blk = Math.floor(off / 4096);
+        const subOff = off % 4096;
+        const cnt = Math.max(1, Math.ceil((subOff + capLen) / 4096));
+        reqs[tag] = { subOff, capLen };
+        cmdParts.push(`echo "__SLICE_${slot}_${tag}__"`);
+        cmdParts.push(`dd if=${fpath} bs=4096 skip=${blk} count=${cnt} 2>/dev/null | base64 | tr -d '\\r\\n '`);
+        cmdParts.push('echo ""');
+      }
+      plans.push({ slot, sig, reqs });
+    }
+
+    if (plans.length === 0) {
+      renderAll();
+      return;
+    }
+
+    const res = await exec(cmdParts.join('\n'));
+    if (mySeq !== inspectSeq) return;
+
+    const slices = {};
+    let curKey = '';
+    for (const raw of res.stdout.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (line.startsWith('__SLICE_') && line.endsWith('__')) {
+        curKey = line.slice(8, -2);
+        slices[curKey] = '';
+      } else if (curKey) {
+        slices[curKey] += line;
+      }
+    }
+
+    for (const plan of plans) {
+      const getTbl = (tag) => {
+        const r = plan.reqs[tag];
+        if (!r) return null;
+        const buf = b64ToBytes(slices[`${plan.slot}_${tag}`] || '');
+        if (buf.byteLength <= r.subOff) return null;
+        return buf.subarray(r.subOff, Math.min(buf.byteLength, r.subOff + r.capLen));
+      };
+
+      let upm = 0;
+      let hheaRatio = 0;
+      let wght = null;
+      let name = '';
+
+      const headBuf = getTbl('head');
+      if (headBuf && headBuf.byteLength >= 20) {
+        upm = new DataView(headBuf.buffer, headBuf.byteOffset, headBuf.byteLength).getUint16(18, false);
+      }
+      const hheaBuf = getTbl('hhea');
+      if (hheaBuf && hheaBuf.byteLength >= 10 && upm > 0) {
+        const hdv = new DataView(hheaBuf.buffer, hheaBuf.byteOffset, hheaBuf.byteLength);
+        const asc = hdv.getInt16(4, false);
+        const desc = hdv.getInt16(6, false);
+        const lg = hdv.getInt16(8, false);
+        hheaRatio = (asc - desc + Math.max(0, lg)) / upm;
+      }
+      const fvarBuf = getTbl('fvar');
+      if (fvarBuf && fvarBuf.byteLength >= 16) {
+        const fdv = new DataView(fvarBuf.buffer, fvarBuf.byteOffset, fvarBuf.byteLength);
+        const axOff = fdv.getUint16(4, false);
+        const axCnt = fdv.getUint16(8, false);
+        const axSz = fdv.getUint16(10, false);
+        if (axSz >= 20) {
+          for (let i = 0; i < axCnt && axOff + (i + 1) * axSz <= fdv.byteLength; i++) {
+            const p = axOff + i * axSz;
+            const t = String.fromCharCode(fdv.getUint8(p), fdv.getUint8(p + 1), fdv.getUint8(p + 2), fdv.getUint8(p + 3));
+            if (t === 'wght') {
+              wght = {
+                min: Math.round(fdv.getInt32(p + 4, false) / 65536),
+                def: Math.round(fdv.getInt32(p + 8, false) / 65536),
+                max: Math.round(fdv.getInt32(p + 12, false) / 65536),
+              };
+              break;
+            }
+          }
+        }
+      }
+      const nameBuf = getTbl('name');
+      if (nameBuf) name = parseNameTable(nameBuf);
+
+      state.fontMeta[plan.slot] = { sig: plan.sig, isTtc: false, name, wght, hheaRatio };
+    }
+    renderAll();
+  }
+
   // ---------- 读取设备状态 ----------
   async function loadStatus() {
     const cmd = `
@@ -193,6 +408,22 @@ elif [ -d /data/adb/modules/nomount ] && [ ! -f /data/adb/modules/nomount/disabl
   M="nomount"
 fi
 echo "MOUNT=$M"
+IS_VFS=0
+if [ "$M" = "nomount" ]; then
+  IS_VFS=1
+elif [ "$M" = "hybrid_mount" ] && grep -q 'OverlayFS: 0.*Magic Mount: 0' /data/adb/modules/hybrid_mount/module.prop 2>/dev/null; then
+  IS_VFS=1
+fi
+echo "IS_VFS=$IS_VFS"
+UM=0
+if command -v ksud >/dev/null 2>&1 && ksud feature list 2>/dev/null | grep -qE 'ENABLED.*kernel_umount'; then
+  UM=1
+elif [ "$(cat /data/adb/zygisksu/denylist_enforce 2>/dev/null)" = "1" ] || [ "$(cat /data/adb/zygisksu/denylist_enforce 2>/dev/null)" = "2" ]; then
+  UM=1
+elif { [ -d /data/adb/modules/zygisk_shamiko ] && [ ! -f /data/adb/modules/zygisk_shamiko/disable ]; } || { [ -d /data/adb/modules/nohello ] && [ ! -f /data/adb/modules/nohello/disable ]; }; then
+  UM=1
+fi
+echo "UMOUNT=$UM"
 LAST=$(cat ${shellQuote(FONTS_DIR + '/.last_applied')} 2>/dev/null)
 echo "LAST_APPLIED=$LAST"
 PDIR=${shellQuote(MODDIR + '/webroot/_preview')}
@@ -213,7 +444,9 @@ for s in main en mono emoji; do
         mv -f "$tmp" "$pf" 2>/dev/null || rm -f "$tmp"
       fi
     fi
+    hdr=$(dd if="$f" bs=1024 count=1 2>/dev/null | base64 | tr -d '\\r\\n ')
     echo "SLOT_$s=\${sz:-1}:\${mt:-1}"
+    echo "HDR_$s=$hdr"
   else
     rm -f "$pf" 2>/dev/null
     echo "SLOT_$s=0:0"
@@ -229,6 +462,8 @@ echo "CONFIG_END"
     let soOk = false;
     let zygiskType = 'none';
     let mountType = 'standard';
+    let isVfs = false;
+    let umountActive = false;
 
     for (const raw of lines) {
       const line = raw.trim();
@@ -253,6 +488,8 @@ echo "CONFIG_END"
         else if (k === 'ZYGISK') zygiskType = v;
         else if (k === 'SO_OK') soOk = v === '1';
         else if (k === 'MOUNT') mountType = v;
+        else if (k === 'IS_VFS') isVfs = v === '1';
+        else if (k === 'UMOUNT') umountActive = v === '1';
         else if (k === 'LAST_APPLIED') state.lastApplied = v;
         else if (k.startsWith('SLOT_')) {
           const slot = k.slice(5);
@@ -260,6 +497,10 @@ echo "CONFIG_END"
           const sz = parseInt(szStr, 10) || 0;
           const mtime = parseInt(mtStr, 10) || 0;
           state.slots[slot] = sz > 0 ? { size: sz, mtime } : null;
+          if (sz <= 0) state.slotHeaders[slot] = '';
+        } else if (k.startsWith('HDR_')) {
+          const slot = k.slice(4);
+          state.slotHeaders[slot] = v;
         }
       }
     }
@@ -280,12 +521,14 @@ echo "CONFIG_END"
     }
 
     state.mount = mountType === 'nomount'
-      ? { ok: true, type: 'nomount', text: 'NoMount VFS 兼容' }
+      ? { ok: true, type: 'nomount', isVfs: true, text: 'NoMount VFS 兼容' }
       : mountType === 'meta-overlayfs'
-        ? { ok: true, type: 'meta-overlayfs', text: 'meta-overlayfs 镜像同步' }
-        : { ok: true, type: mountType, text: `挂载：${mountType}` };
+        ? { ok: true, type: 'meta-overlayfs', isVfs: false, text: 'meta-overlayfs 镜像同步' }
+        : { ok: true, type: mountType, isVfs, text: `挂载：${mountType}` };
+    state.umountActive = umountActive;
 
     renderAll();
+    inspectSlotFonts();
     if (state.activeTab === 'preview' && state.preview.source === 'selected') {
       ensurePreviewFontsLoaded();
     }
@@ -370,6 +613,32 @@ echo "CONFIG_END"
       chipX.className = 'status-chip';
     }
 
+    // OverlayFS + 模块卸载 (Umount) 冲突提醒
+    const umountEl = $('umountTip');
+    if (!state.mount.isVfs && state.umountActive) {
+      $('umountTipText').textContent = '检测到非 VFS 挂载（OverlayFS）且开启了「模块卸载（Umount）」：请在 Root 管理器中对「系统桌面」与「系统界面」单独关闭卸载模块，并保持下方「同步替换一加英文 (OPSans-En)」开启，避免多任务标题等动态字重场景出现字符错位乱码。';
+      umountEl.classList.remove('hidden');
+    } else {
+      umountEl.classList.add('hidden');
+    }
+
+    // 字体格式 / 垂直度量健康度提醒
+    const healthEl = $('fontHealthTip');
+    const mainMeta = state.fontMeta.main;
+    if (state.slots.main && mainMeta) {
+      if (mainMeta.isTtc) {
+        $('fontHealthTipText').textContent = '当前主字体实为 .ttc 字体集合（含多个子字族），系统默认仅读取首个子字族且预览页无法直接加载，建议先提取为单 .ttf 字体。';
+        healthEl.classList.remove('hidden');
+      } else if (mainMeta.hheaRatio >= 1.38) {
+        $('fontHealthTipText').textContent = `当前主字体垂直度量偏大（hhea 行高比 ${mainMeta.hheaRatio.toFixed(2)}×），在锁屏大时钟或部分固定高度标题栏可能出现上下边缘裁切（属字体文件自身度量表问题）。`;
+        healthEl.classList.remove('hidden');
+      } else {
+        healthEl.classList.add('hidden');
+      }
+    } else {
+      healthEl.classList.add('hidden');
+    }
+
     // 超大主字体温和提示 (> 35 MB 且未配置独立英文)
     const tipEl = $('largeFontTip');
     const mainSz = state.slots.main ? state.slots.main.size : 0;
@@ -380,15 +649,25 @@ echo "CONFIG_END"
       tipEl.classList.add('hidden');
     }
 
-    // 槽位卡片
+    // 槽位卡片 (展示解析出的真实字体名与可变字重范围)
     for (const slot of ['main', 'en', 'mono', 'emoji']) {
       const card = document.querySelector(`.slot-card[data-slot="${slot}"]`);
       const meta = $(`meta-${slot}`);
       const clearBtn = card.querySelector(`[data-clear="${slot}"]`);
       const info = state.slots[slot];
+      const fm = state.fontMeta[slot];
       if (info) {
         card.classList.add('configured');
-        meta.textContent = `已配置 · ${slot}.ttf (${fmtSize(info.size)})`;
+        const parts = [];
+        if (fm && fm.name) parts.push(fm.name);
+        else parts.push(`${slot}.ttf`);
+        parts.push(fmtSize(info.size));
+        if (fm) {
+          if (fm.isTtc) parts.push('TTC 集合');
+          else if (fm.wght) parts.push(`${fm.wght.min}–${fm.wght.max}`);
+          else if (!fm.invalid && slot !== 'emoji') parts.push('静态');
+        }
+        meta.textContent = parts.join(' · ');
         clearBtn.classList.remove('hidden');
       } else {
         card.classList.remove('configured');
@@ -404,6 +683,33 @@ echo "CONFIG_END"
     $('swOpsans').checked = c.PATCH_OPSANS === 1;
     $('swRoboto').checked = c.PATCH_ROBOTO === 1;
     $('swFallback').checked = c.PATCH_FALLBACK === 1;
+
+    // 字重面板顶部的当前主字体可变轴提示 / 静态字体预警
+    const axisBar = $('wghtAxisBar');
+    const axisBtn = $('btnApplyFontAxis');
+    if (wghtOn && state.slots.main && mainMeta && !mainMeta.invalid) {
+      if (mainMeta.isTtc) {
+        axisBar.classList.add('is-warn');
+        $('wghtAxisText').textContent = '当前主字体为 .ttc 集合，可变字重轴修补可能无法生效。';
+        axisBtn.classList.add('hidden');
+        axisBar.classList.remove('hidden');
+      } else if (!mainMeta.wght) {
+        axisBar.classList.add('is-warn');
+        $('wghtAxisText').textContent = `当前主字体（${mainMeta.name || 'main.ttf'}）为静态单字重字体，不含 wght 可变轴，微调不会改变粗细。`;
+        axisBtn.classList.add('hidden');
+        axisBar.classList.remove('hidden');
+      } else {
+        axisBar.classList.remove('is-warn');
+        const { min, def, max } = mainMeta.wght;
+        $('wghtAxisText').textContent = `${mainMeta.name || '当前主字体'} 原生轴：wght ${min}–${max}（默认 ${def}）`;
+        const canMatch = !(c.WGHT_MODE === 1 && c.WGHT_MIN === min && c.WGHT_MAX === max);
+        axisBtn.textContent = `匹配 ${min}–${max}`;
+        axisBtn.classList.toggle('hidden', !canMatch);
+        axisBar.classList.remove('hidden');
+      }
+    } else {
+      axisBar.classList.add('hidden');
+    }
 
     const activeMode = wghtOn ? c.WGHT_MODE : 2;
     document.querySelectorAll('#wghtSeg .seg-btn').forEach((b) => {
@@ -551,7 +857,7 @@ fi
     const pdir = `${MODDIR}/webroot/_preview`;
     const pdest = `${pdir}/${slot}.ttf`;
     const ptmp = `${pdir}/.${slot}.tmp.$$`;
-    const cmd = `mkdir -p ${shellQuote(FONTS_DIR)} ${shellQuote(pdir)} && chmod 0755 ${shellQuote(pdir)} && cp -f ${shellQuote(srcPath)} ${shellQuote(tmp)} && chmod 0644 ${shellQuote(tmp)} && mv -f ${shellQuote(tmp)} ${shellQuote(dest)} && rm -f ${shellQuote(ptmp)} && (ln ${shellQuote(dest)} ${shellQuote(ptmp)} 2>/dev/null || cp -f ${shellQuote(dest)} ${shellQuote(ptmp)}) && chmod 0644 ${shellQuote(ptmp)} && mv -f ${shellQuote(ptmp)} ${shellQuote(pdest)}`;
+    const cmd = `mkdir -p ${shellQuote(FONTS_DIR)} ${shellQuote(pdir)} && chmod 0755 ${shellQuote(pdir)} && cp -f ${shellQuote(srcPath)} ${shellQuote(tmp)} && chmod 0644 ${shellQuote(tmp)} && mv -f ${shellQuote(tmp)} ${shellQuote(dest)} && rm -f ${shellQuote(ptmp)} && (ln ${shellQuote(dest)} ${shellQuote(ptmp)} 2>/dev/null || cp -f ${shellQuote(dest)} ${shellQuote(ptmp)}) && chmod 0644 ${shellQuote(ptmp)} && mv -f ${shellQuote(ptmp)} ${shellQuote(pdest)} && dd if=${shellQuote(dest)} bs=1024 count=1 2>/dev/null | base64 | tr -d '\\r\\n '`;
     const res = await exec(cmd);
     if (res.errno !== 0) {
       showToast(`导入失败：${res.stderr || '权限不足'}`);
@@ -559,9 +865,12 @@ fi
     }
     const nowSec = Math.floor(Date.now() / 1000);
     state.slots[slot] = { size: size || 1, mtime: nowSec };
+    state.slotHeaders[slot] = res.stdout.trim();
+    state.fontMeta[slot] = null;
     state.dirty = true;
     invalidatePreviewFonts();
     renderAll();
+    inspectSlotFonts();
     showToast(`已导入 ${SLOT_META[slot].label}，可先去预览页查看效果`);
   }
 
@@ -574,6 +883,8 @@ fi
       return;
     }
     state.slots[slot] = null;
+    state.slotHeaders[slot] = '';
+    state.fontMeta[slot] = null;
     state.dirty = true;
     invalidatePreviewFonts();
     renderAll();
@@ -924,6 +1235,17 @@ fi
       WEIGHTS.forEach(([w]) => { state.config.WGHT_MAP[w] = w; });
       state.dirty = true;
       renderAll();
+    });
+
+    $('btnApplyFontAxis').addEventListener('click', () => {
+      const w = state.fontMeta.main && state.fontMeta.main.wght;
+      if (!w) return;
+      state.config.WGHT_MODE = 1;
+      state.config.WGHT_MIN = Math.max(50, Math.min(500, Math.round(w.min / 10) * 10));
+      state.config.WGHT_MAX = Math.max(500, Math.min(1000, Math.round(w.max / 10) * 10));
+      state.dirty = true;
+      renderAll();
+      showToast(`已套用字体原生区间 ${state.config.WGHT_MIN}–${state.config.WGHT_MAX}`);
     });
 
     $('swOpsans').addEventListener('change', (e) => {

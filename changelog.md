@@ -1,5 +1,12 @@
 # LiteFont 更新日志
 
+## v1.0.8
+- **新增 SFNT 字体元数据极速解析**：按 4 KB 块定位读取字体表头（零大文件内存占用），直接在槽位卡片显示**字体真实名称、可变 `wght` 轴范围（支持一键套用原生区间）或静态单字重标记**，并自动预警 `.ttc` 集合文件与易引发锁屏/标题裁切的异常垂直度量（`hhea`）；
+- **新增「OverlayFS + 模块卸载（Umount）」冲突检测与提醒**：检测到非 VFS 挂载且开启 `kernel_umount` / 排除列表卸载时，在 WebUI 首页自动提示对「系统桌面」与「系统界面」关闭卸载模块，避免动态字重场景出现 Glyph ID 字符错位；
+- **完善 Zygisk 预热器**：内置完整 9 个核心路径（新增 `/system/fonts/Roboto-Regular.ttf`），移除 Zygote SELinux 下不可读的 `preload.list` 冗余逻辑，体积更精简；
+- **增强 `HybridMount` 兼容性**：开启 XML 修补生成 `system/system_ext` 时自动维护顶级 `system_ext` 软链（恢复零 XML 时同步清理），兼容新老版本 `HybridMount`；
+- **文档与界面截图更新**：README 补充高频 FAQ 避坑说明与新版 WebUI 预览图。
+
 ## v1.0.7
 - **修复 `meta-overlayfs` 挂载下修改字体/字重不生效的问题**（#2）：自动检测 KernelSU `meta-overlayfs` 双目录 ext4 镜像（`/data/adb/metamodule/mnt/LiteFont`），将字体与 XML 原子同步写入镜像并规范化为顶级 `system_ext/` 路径，防止遮蔽 `/system/system_ext` 软链；
 - **完善 ColorOS `fonts_base.xml` 与 `fonts_ule.xml` 字重修补**：开启字重微调时自动展开 `fonts_base.xml` 的 `sans-serif` 9 档映射并补齐 `fonts_ule.xml` 的 `weight="400"` 字重轴，同时在 WebUI 提示 ColorOS 系统「字体粗细」滑块会覆盖模块 XML 配置；

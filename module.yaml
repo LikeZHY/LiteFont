@@ -2,7 +2,7 @@
 schemaVersion: 1
 id: LiteFont
 name: LiteFont
-summary: 极致轻量化的 ColorOS 16/17 换字体模块 (~34 KB，仅支持永久 Root)：零裁剪主字体、默认零 XML 覆写、支持 NoMount 与 meta-overlayfs、内置 Zygisk 字体预热与免重启预览 WebUI
+summary: 极致轻量化的 ColorOS 16/17 换字体模块 (~35 KB，仅支持永久 Root)：零裁剪主字体、默认零 XML 覆写、支持 NoMount / meta-overlayfs / HybridMount、内置 Zygisk 预热、智能字体解析与冲突检测 WebUI
 description: README.md
 license: MIT
 homepage: https://github.com/LikeZHY/LiteFont

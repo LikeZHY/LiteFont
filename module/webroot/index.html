@@ -12,7 +12,7 @@
     <header class="top-bar">
       <div class="top-bar-title">
         <h1>LiteFont</h1>
-        <span class="version-pill" id="verPill">v1.0.7</span>
+        <span class="version-pill" id="verPill">v1.0.8</span>
       </div>
       <button class="icon-btn" id="btnRefresh" aria-label="刷新状态" title="刷新状态">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -45,6 +45,12 @@
           <span class="status-chip" id="chipXml">零 XML 覆写</span>
         </div>
       </section>
+
+      <!-- OverlayFS + 模块卸载 (Umount) 冲突提醒 -->
+      <div class="tip-banner hidden" id="umountTip">
+        <span class="tip-icon">⚠</span>
+        <span class="tip-text" id="umountTipText"></span>
+      </div>
 
       <!-- 核心字体槽位 -->
       <section class="section">
@@ -110,6 +116,11 @@
             </div>
           </div>
         </div>
+        <!-- 字体度量 / 格式异常提醒 -->
+        <div class="tip-banner hidden" id="fontHealthTip">
+          <span class="tip-icon">⚠</span>
+          <span class="tip-text" id="fontHealthTipText"></span>
+        </div>
         <!-- 超大主字体温和提示 -->
         <div class="tip-banner hidden" id="largeFontTip">
           <span class="tip-icon">ℹ</span>
@@ -145,6 +156,11 @@
 
             <!-- 字重微调详情区 -->
             <div class="wght-panel hidden" id="wghtPanel">
+              <div class="axis-info-bar hidden" id="wghtAxisBar">
+                <span id="wghtAxisText"></span>
+                <button type="button" class="text-btn-xs hidden" id="btnApplyFontAxis">套用区间</button>
+              </div>
+
               <div class="segmented-bar" id="wghtSeg">
                 <button type="button" class="seg-btn active" data-mode="2">整体偏移</button>
                 <button type="button" class="seg-btn" data-mode="1">区间映射</button>

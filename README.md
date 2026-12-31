@@ -3,7 +3,7 @@
 # LiteFont
 
 **极致轻量化的 ColorOS 16 / 17 换字体模块**  
-仅 **~34 KB** · 零裁剪主字体 · 默认零 XML 覆写 · 支持 NoMount / `meta-overlayfs` · 内置极简 Zygisk 预热 · Material You WebUI
+仅 **~35 KB** · 零裁剪主字体 · 默认零 XML 覆写 · 支持 NoMount / `meta-overlayfs` / `HybridMount` · 内置极简 Zygisk 预热 · Material You WebUI
 
 [![Release](https://img.shields.io/github/v/release/LikeZHY/LiteFont?style=flat-square&color=2b5da3)](https://github.com/LikeZHY/LiteFont/releases)
 [![License](https://img.shields.io/github/license/LikeZHY/LiteFont?style=flat-square)](./LICENSE)
@@ -22,8 +22,8 @@
       <td align="center"><img src="./docs/assets/webui-preview.webp" alt="LiteFont 实时预览页" width="260" /></td>
     </tr>
     <tr>
-      <td align="center"><b>配置页</b>（槽位管理 · 状态检测 · 字重微调）</td>
-      <td align="center"><b>预览页</b>（实时字号 · 可变字重 · 9 档对照）</td>
+      <td align="center"><b>配置页</b>（字体真名与可变轴识别 · 冲突检测 · 字重微调）</td>
+      <td align="center"><b>预览页</b>（免重启新旧对比 · 可变字重 · 9 档对照）</td>
     </tr>
   </table>
 </div>
@@ -36,23 +36,26 @@
 
 **LiteFont** 回归「干净、克制、稳定」的设计理念：
 
-- **体积极致精简（~28 KB）**：不含任何预置大字体、冗余补充字库、Pyodide 或 Go/HarfBuzz 重型二进制。
+- **体积极致精简（~35 KB）**：不含任何预置大字体、冗余补充字库、Pyodide 或 Go/HarfBuzz 重型二进制。
 - **完整保留主字体，绝不强行裁剪**：未单独配置英文字体时，主字体完整统一映射到简/繁/英全部核心槽位，日韩汉字与特殊符号保持统一风格，不触发裁剪副作用。
 - **默认零 XML 覆写，按需最小化修补本机原生 XML**：
-  - 不开字重微调时，**100% 不触碰系统 XML**，原汁原味保留 ColorOS 17 原生配置；
-  - 开启字重微调（整体偏移 / 区间映射 / 自定义 9 档）或按需开启 `font_fallback.xml` 修补时，纯 POSIX `awk` 直接基于安装时备份的**本机原生 XML** 做最小化定向修改；若修补后与原生无差异则自动跳过覆写。
-- **兼容 NoMount 与所有主流元模块**：
-  - 每个槽位先生成独立新 inode，再通过硬链共享 + 原子 `mv` 替换，不原地截断已映射文件（避免 VFS 共享 page cache 触发 SIGBUS），8 个目标字体在磁盘上仅占 **1 份**空间；
-  - 统一 `umask 022`、`0755/0644` 权限与精确 SELinux 上下文（`u:object_r:system_file:s0` / `u:object_r:system_font_fallback_file:s0`）；
-  - 在 NoMount 环境下自动执行 `nm module unload/load` 热刷新 VFS 规则，无 `(deleted)` 失效引用残留。
+  - 不开字重微调时，**100% 不触碰系统 XML**，原汁原味保留 ColorOS 原生配置；
+  - 开启字重微调（整体偏移 / 区间映射 / 自定义 9 档）或按需开启 `font_fallback.xml` 修补时，纯 POSIX `awk` 直接基于安装时备份的**本机原生 XML**（含 `fonts.xml`、`fonts_base.xml`、`fonts_ule.xml`）做最小化定向修改；若修补后与原生无差异则自动跳过覆写。
+- **兼容 NoMount、`meta-overlayfs`、`HybridMount` 等主流元模块**：
+  - 每个槽位先生成独立新 inode，再通过硬链共享 + 原子 `mv` 替换，不原地截断已映射文件（避免 VFS 共享 page cache 触发 SIGBUS），多个目标字体在磁盘上仅占 **1 份**空间；
+  - 自动适配 `meta-overlayfs` 双目录 ext4 镜像（`/data/adb/metamodule/mnt/LiteFont` + 顶级 `system_ext/`）与 `HybridMount` 分区软链约定，并在 NoMount 下自动执行 `nm module unload/load` 热刷新 VFS 规则；
+  - 统一 `umask 022`、`0755/0644` 权限与精确 SELinux 上下文（`u:object_r:system_file:s0` / `u:object_r:system_font_fallback_file:s0`）。
 - **极简 Zygisk 字体预热（~7 KB）**：
   - `arm64-v8a.so` 仅依赖 `[liblog.so]` 与 `[libc.so]`（无 `libc++_shared.so`），16 KB 页对齐；
-  - 在 `preAppSpecialize` 按 `preload.list` 精准预热实际被替换的字体路径（跳过未替换的原生等宽/Emoji/Roboto）后立即 `DLCLOSE` 卸载自身，零常驻内存与 Hook 开销，让开启卸载模块 / DenyList 的应用同样正常渲染。
+  - 在 `preAppSpecialize` 预热全部 9 个核心字体路径（含 `Roboto-Regular.ttf`）后立即 `DLCLOSE` 卸载自身，零常驻内存与 Hook 开销，让开启卸载模块 / DenyList 的普通应用同样正常渲染。
+- **智能字体解析与「OverlayFS + 默认卸载模块」冲突预警**：
+  - 导入字体时按 4 KB 块定位极速解析 SFNT 表头（无需将数十 MB 字体读入内存），直接在卡片展示**字体真实名称、可变 `wght` 轴范围（如 `150–700`）或静态单字重标记**，并自动预警 `.ttc` 集合文件与易裁切的异常垂直度量（`hhea`）；
+  - 自动检测 **「非 VFS 挂载（OverlayFS）+ 开启模块卸载（Umount）」** 组合并在首页给出冲突提示，避免桌面多任务标题出现字形索引错位乱码。
 - **可选 `Roboto-Regular.ttf` 同步替换开关**：默认关闭以保留系统 `sans-serif-condensed` 窄体与西文兜底；如需覆盖海外 App / 原生组件英文，可在 WebUI 高级配置一键开启。
 - **Material You (M3) 双页原生 WebUI**：
   - 零前端框架、纯原生 HTML/CSS/JS，自动跟随系统浅/深色模式与状态栏/手势条安全区；
-  - **配置页**：环境状态卡片（Zygisk / 挂载方案 / XML 模式）、4 个核心槽位 + 内置 `/sdcard` 文件浏览器、折叠式字重微调、实时应用日志；
-  - **预览页**：支持**免重启实时预览已选新字体**（硬链零拷贝 + 原生 `FontFace` 流式加载，并可一键切换对比「已选新字体」与「当前系统字体」、实时预览字重微调映射后的 9 档粗细）。
+  - **配置页**：环境状态卡片、4 个核心槽位 + 零子进程 fork 极速 `/sdcard` 文件浏览器、折叠式字重微调（支持一键套用字体原生 `wght` 区间）、实时应用日志；
+  - **预览页**：支持**免重启实时预览已选新字体**（硬链零拷贝 + 原生 `FontFace` 流式加载，可一键切换对比「已选新字体」与「当前系统字体」、实时预览字重微调映射后的 9 档粗细）。
 
 ---
 
@@ -97,6 +100,21 @@
 | `emoji.ttf` | Emoji 表情 `NotoColorEmoji.ttf`（可选） |
 
 随后执行 `sh /data/adb/modules/LiteFont/apply.sh` 并重启手机即可生效（推荐直接使用 WebUI 操作）。
+
+---
+
+## 常见问题（FAQ）与避坑说明
+
+### 1. 开启「默认卸载模块（Umount）」后，桌面后台卡片英文应用名变成 `ĖĶĮ ÎĒÈẬĪ LH` 等带音调字母？
+- **原因**：这是典型的 **OverlayFS 被卸载（Umount）导致的字形索引（Glyph ID）错位**。在使用 `HybridMount (OverlayFS)` 或 `meta-overlayfs` 等非 VFS 挂载，并在 Root 管理器中开启了「默认卸载模块」时，系统桌面（`com.android.launcher`）孵化后 `/system/fonts` 挂载会被卸掉；当 ColorOS 动态创建多任务标题字重变体并重新读盘时，会出现「用原厂西文字体算编号 + 用预热缓存中的第三方字体画字形」，由于两套字库编码顺序不同而产生错位（NoMount / VFS 挂载不受影响）。
+- **解决**：无需给桌面授 Root 权限，只需在 Root 管理器（及隐藏模块）的应用列表中右上角开启「显示系统应用」，找到 **「系统桌面（`com.android.launcher`）」** 与 **「系统界面（`com.android.systemui`）」**，**单独关闭这两个系统进程的「卸载模块」开关**，并在 LiteFont 中保持 **「同步替换一加英文 (`OPSans-En`)」** 开启，完整重启即可彻底恢复（`v1.0.8` 起 WebUI 会自动检测该组合并提示）。
+
+### 2. 模块的「自定义字重」和系统设置里的「字体粗细」滑块有什么区别？
+- **日常整体调粗/调细**：建议**保持模块「可变字重微调」关闭（零 XML 覆写）**，直接使用 ColorOS「设置 → 显示与亮度 → 字体」自带的粗细滑块，实时生效且最省心。
+- **分档位校准可变字体**（例如校准 `MiSans VF` 的 `150–700` 刻度，或单独抬高细体下限）：开启模块微调时，请务必将系统设置中的字体保持为 **OPPO Sans** 且将 **「字体粗细」滑块留在默认标准档**；只要拉动了系统设置的「字体粗细」滑块，ColorOS 会在 Java 层强制用滑块值覆盖 XML 中的字重配置。此外，静态单字重字体不含 `wght` 轴，不支持可变字重微调。
+
+### 3. 为什么个别第三方字体在锁屏大时钟或应用标题栏上下边缘会被切掉一截？
+- 这是字体文件自身的垂直度量表（`hhea` `ascender/descender` 或 `OS/2` 行高参数）超出常规范围导致的，与换字体模块无关。`v1.0.8` 起 WebUI 在导入字体时会自动检测 `hhea` 行高比，若偏大将提前给出裁切预警。
 
 ---
 
